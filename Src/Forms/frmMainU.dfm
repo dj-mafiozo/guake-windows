@@ -95,14 +95,17 @@
       Align = alClient
       DoubleBuffered = True
       TabOrder = 0
+      TabStop = False
       Style = tsFlatButtons
       TabPosition = tpTop
       PopupMenu = tabMenu
       OnChange = TabChanged
+      OnEnter = TabBarEnter
       OwnerDraw = True
       OnDrawTab = DrawTerminalTab
       OnMouseDown = TabMouseDown
       OnMouseMove = TabMouseMove
+      OnMouseUp = TabMouseUp
     end
   end
   object trayIcon: TTrayIcon

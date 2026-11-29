@@ -15,7 +15,10 @@ Interface
       Private
         fNotices : TStringList;
         Procedure CaptureNotification(Sender : TObject; Const Title, Body : String);
+        Procedure HandleTestShortcut (Sender : TObject; Key : Word; Shift : TShiftState; Var Handled : Boolean);
       Public
+        [Test] Procedure KeyboardInputPreservesFirstCharacterAndSpecialKeys;
+        [Test] Procedure MainWindowRestoresTerminalFocusAndPreservesViewsOnFailure;
         [Test] Procedure AlternateScrollModeFragmentsAndDefault;
         [Test] Procedure InsertClipboardAliases;
         [Test] Procedure LiveDirectorySurvivesSessionRestore;
@@ -203,6 +206,289 @@ Implementation
     End;
 
   Function PixelAt(Bitmap : TBitmap; x, y : Integer) : TRGBQuad; Forward;
+
+  Procedure TTerminalTests.HandleTestShortcut(Sender : TObject; Key : Word; Shift : TShiftState; Var Handled : Boolean);
+    Begin
+      If Key = VK_F11 Then
+        Handled := True;
+    End;
+
+/// <summary>Verifies keyboard suppression reset, Shift+Tab, Ctrl+Space, Alt+char, CompatDelete, DSR ordering and exited-session safety.</summary>
+
+  Procedure TTerminalTests.KeyboardInputPreservesFirstCharacterAndSpecialKeys;
+    Var
+      SavedKeyboard : TKeyboardState;
+      CleanKeyboard : TKeyboardState;
+      ModKeyboard   : TKeyboardState;
+      Settings      : TGuakeSettings;
+      Main          : TfrmMain;
+      Frame         : TfraTerminal;
+      Session       : TTerminalSession;
+      Profile       : TShellProfile;
+      ScriptName    : String;
+      OutputName    : String;
+      Expected      : String;
+      ExpectedCodes : String;
+      ActualCodes   : String;
+      Deadline      : UInt64;
+      i             : Integer;
+      Key           : Word;
+    Begin
+      GetKeyboardState(SavedKeyboard);
+      FillChar(CleanKeyboard, SizeOf(CleanKeyboard), 0);
+      SetKeyboardState(CleanKeyboard);
+      Settings   := TGuakeSettings.Create(TPath.Combine(TPath.GetTempPath, TPath.GetRandomFileName));
+      ScriptName := TPath.Combine(TPath.GetTempPath, TPath.GetRandomFileName + '.ps1');
+      OutputName := TPath.Combine(TPath.GetTempPath, TPath.GetRandomFileName);
+      Session    := Nil;
+      Main       := Nil;
+      Frame      := Nil;
+      Try
+        TFile.WriteAllText(ScriptName,
+        'Add-Type -TypeDefinition @'''#13#10 +
+        'using System; using System.IO; using System.Collections.Generic; using System.Runtime.InteropServices;'#13#10 +
+        'public static class KeyProbe {'#13#10 +
+        '[DllImport("kernel32.dll")] static extern IntPtr GetStdHandle(int n);'#13#10 +
+        '[DllImport("kernel32.dll")] static extern bool SetConsoleMode(IntPtr h,uint m);'#13#10 +
+        'public static void Run(string path) {'#13#10 +
+        'Console.InputEncoding=new System.Text.UTF8Encoding(false);'#13#10 +
+        'if(!SetConsoleMode(GetStdHandle(-10),0x200)) throw new Exception("SetConsoleMode");'#13#10 +
+        'if(!SetConsoleMode(GetStdHandle(-11),7)) throw new Exception("Output mode");'#13#10 +
+        'Console.Write("KEYS_READY");'#13#10 +
+        'var data=new List<int>();'#13#10 +
+        'for(int i=0;i<2048;i++){int c=Console.Read();if(c<0)throw new Exception("EOF");'#13#10 +
+        'if(c==4){File.WriteAllText(path+".tmp",string.Join(",",data));File.Move(path+".tmp",path);return;}data.Add(c);}'#13#10 +
+        'throw new Exception("Input limit");}}'#13#10 +
+        '''@'#13#10 + '[KeyProbe]::Run($args[0])', TEncoding.UTF8);
+        Profile                               := TShellProfile.Resolve(gsPowerShell);
+        Profile.Arguments                     := '-NoLogo -NoProfile -ExecutionPolicy Bypass -File ' + QuoteProcessArgument(ScriptName) + ' ' + QuoteProcessArgument(OutputName);
+        Settings.Keybindings.Global.ShowHide  := 'disabled';
+        Settings.Keybindings.Global.ShowFocus := 'disabled';
+        Settings.General.UseTrayicon          := False;
+        Settings.General.UsePopup             := False;
+        Session                               := TTerminalSession.Create(Profile, GetCurrentDir, Settings);
+        Main                                  := TfrmMain.Create(Nil);
+        Main.Bind(Settings);
+        Frame        := TfraTerminal.Create(Nil);
+        Frame.Parent := Main.tabHost;
+        Frame.Bind(Session, Settings);
+        Frame.HandleNeeded;
+        Frame.refreshTimer.Enabled := False;
+        Deadline                   := GetTickCount64 + 20000;
+        Repeat
+          Session.Poll;
+          If Pos('KEYS_READY', Session.Buffer.Text) > 0 Then
+            Break;
+          Sleep(10);
+        Until(GetTickCount64 >= Deadline) Or Session.Exited;
+        Assert.IsTrue(Pos('KEYS_READY', Session.Buffer.Text) > 0, 'Key probe must be ready: ' + Session.Buffer.Text);
+
+        // A shortcut without WM_CHAR followed by WM_KEYUP or focus change must not eat a subsequent direct WM_CHAR.
+        Frame.OnShortcut := HandleTestShortcut;
+        SetKeyboardState(CleanKeyboard);
+        Frame.Perform(WM_KEYDOWN, VK_F11, 0);
+        Frame.Perform(WM_KEYUP, VK_F11, 0);
+        Frame.Perform(WM_CHAR, Ord('x'), 0);
+        Frame.Perform(WM_KEYDOWN, VK_F11, 0);
+        Frame.Perform(WM_KILLFOCUS, 0, 0);
+        Frame.Perform(WM_SETFOCUS, 0, 0);
+        Frame.Perform(WM_CHAR, Ord('y'), 0);
+        Expected := 'xy';
+
+        // Shift+Tab sends only CSI Z and suppresses the trailing WM_CHAR(#9).
+        ModKeyboard           := CleanKeyboard;
+        ModKeyboard[VK_SHIFT] := $80;
+        SetKeyboardState(ModKeyboard);
+        Frame.Perform(WM_KEYDOWN, VK_TAB, 0);
+        Frame.Perform(WM_CHAR, 9, 0);
+        Frame.Perform(WM_KEYUP, VK_TAB, 0);
+        Expected := Expected + #27'[Z';
+
+        // Ctrl+Space sends NUL and suppresses WM_CHAR.
+        ModKeyboard             := CleanKeyboard;
+        ModKeyboard[VK_CONTROL] := $80;
+        SetKeyboardState(ModKeyboard);
+        Frame.Perform(WM_KEYDOWN, VK_SPACE, 0);
+        Frame.Perform(WM_CHAR, 0, 0);
+        Frame.Perform(WM_KEYUP, VK_SPACE, 0);
+        Expected := Expected + #0;
+
+        // Left Alt + char arrives as WM_SYSCHAR and sends ESC-prefixed characters.
+        ModKeyboard          := CleanKeyboard;
+        ModKeyboard[VK_MENU] := $80;
+        SetKeyboardState(ModKeyboard);
+        Frame.Perform(WM_SYSKEYDOWN, Ord('B'), 0);
+        Frame.Perform(WM_SYSCHAR, Ord('b'), 0);
+        Frame.Perform(WM_SYSKEYUP, Ord('B'), 0);
+        Frame.Perform(WM_SYSKEYDOWN, VK_BACK, 0);
+        Frame.Perform(WM_SYSCHAR, 8, 0);
+        Frame.Perform(WM_SYSKEYUP, VK_BACK, 0);
+        Expected := Expected + #27'b'#27#127;
+
+        // CompatDelete controls unmodified VK_DELETE encoding.
+        SetKeyboardState(CleanKeyboard);
+        Settings.General.CompatDelete := 'ascii-delete';
+        Key                           := VK_DELETE;
+        TTerminalFrameAccess(Frame).KeyDown(Key, []);
+        Settings.General.CompatDelete := 'ascii-backspace';
+        Key                           := VK_DELETE;
+        TTerminalFrameAccess(Frame).KeyDown(Key, []);
+        Settings.General.CompatDelete := 'delete-sequence';
+        Key                           := VK_DELETE;
+        TTerminalFrameAccess(Frame).KeyDown(Key, []);
+        Expected := Expected + #127#8#27'[3~';
+
+        // Pending DSR query must be answered BEFORE the next typed character is sent.
+        Session.Buffer.FeedText(#27'[5n');
+        Frame.Perform(WM_KEYDOWN, Ord('Z'), 0);
+        Frame.Perform(WM_CHAR, Ord('Z'), 0);
+        Expected := Expected + #27'[0nZ';
+
+        // Send EOF marker so the probe writes its received bytes and exits.
+        Session.SendText(#4);
+        Deadline := GetTickCount64 + 10000;
+        While Not TFile.Exists(OutputName) And (GetTickCount64 < Deadline) Do
+          Sleep(10);
+        Assert.IsTrue(TFile.Exists(OutputName), 'Key probe output file must exist');
+        ExpectedCodes := '';
+        For i         := 1 To Length(Expected) Do
+          Begin
+            If i > 1 Then
+              ExpectedCodes := ExpectedCodes + ',';
+            ExpectedCodes   := ExpectedCodes + IntToStr(Ord(Expected[i]));
+          End;
+        ActualCodes := Trim(TFile.ReadAllText(OutputName, TEncoding.UTF8));
+        Assert.AreEqual(ExpectedCodes, ActualCodes, 'All keyboard sequences must reach ConPTY intact');
+
+        // Typing right after the child process exits must not raise EInvalidOpException.
+        Deadline := GetTickCount64 + 5000;
+        While Not Session.Exited And (GetTickCount64 < Deadline) Do
+          Begin
+            Session.Poll;
+            Sleep(10);
+          End;
+        Frame.Perform(WM_KEYDOWN, Ord('Q'), 0);
+        Frame.Perform(WM_CHAR, Ord('q'), 0);
+        Frame.Perform(WM_SETFOCUS, 0, 0);
+        Frame.Perform(WM_KILLFOCUS, 0, 0);
+      Finally
+        SetKeyboardState(SavedKeyboard);
+        If Frame <> Nil Then
+          Frame.Bind(Nil, Settings);
+        Frame.Free;
+        Main.Free;
+        Session.Free;
+        Settings.Free;
+        If TFile.Exists(ScriptName) Then
+          TFile.Delete(ScriptName);
+        If TFile.Exists(OutputName) Then
+          TFile.Delete(OutputName);
+      End;
+    End;
+
+/// <summary>Verifies tabBar cannot steal focus, frmMain forwards stray keystrokes, failed NewTab keeps views and NewTabCwd works.</summary>
+
+  Procedure TTerminalTests.MainWindowRestoresTerminalFocusAndPreservesViewsOnFailure;
+    Var
+      Settings      : TGuakeSettings;
+      Main          : TfrmMain;
+      Frame         : TfraTerminal;
+      SavedKeyboard : TKeyboardState;
+      CleanKeyboard : TKeyboardState;
+      Root          : String;
+      SubDir        : String;
+      Deadline      : UInt64;
+    Begin
+      GetKeyboardState(SavedKeyboard);
+      FillChar(CleanKeyboard, SizeOf(CleanKeyboard), 0);
+      SetKeyboardState(CleanKeyboard);
+      Root   := TPath.Combine(TPath.GetTempPath, TPath.GetRandomFileName);
+      SubDir := TPath.Combine(Root, 'subdir');
+      TDirectory.CreateDirectory(SubDir);
+      Settings := TGuakeSettings.Create(TPath.Combine(Root, 'guake.ini'));
+      Main     := Nil;
+      Try
+        Settings.General.DefaultShell         := 'cmd';
+        Settings.General.OpenTabCwd           := False;
+        Settings.General.UseTrayicon          := False;
+        Settings.General.UsePopup             := False;
+        Settings.General.DropDownAnimation    := False;
+        Settings.General.SaveTabsWhenChanged  := False;
+        Settings.Keybindings.Global.ShowHide  := 'disabled';
+        Settings.Keybindings.Global.ShowFocus := 'disabled';
+        Main                                  := TfrmMain.Create(Nil);
+        Main.Bind(Settings);
+        Main.StartTerminal;
+        Main.SetBounds( -30000, 0, 700, 260);
+        Main.Show;
+        Frame := Main.ActiveTerminalFrame;
+        Assert.IsNotNull(Frame);
+        Assert.IsFalse(Main.tabBar.TabStop, 'tabBar must not accept Tab focus');
+        Assert.AreSame(Frame, Main.ActiveControl, 'FormShow must restore active control to terminal');
+
+        // Focusing or releasing mouse on tabBar must return ActiveControl to the terminal frame.
+        Main.ActiveControl := Main.tabBar;
+        Main.TabBarEnter(Main.tabBar);
+        Assert.AreSame(Frame, Main.ActiveControl, 'TabBarEnter must restore ActiveControl');
+        Main.ActiveControl := Main.tabBar;
+        Main.TabMouseUp(Main.tabBar, mbLeft, [], 10, 10);
+        Assert.AreSame(Frame, Main.ActiveControl, 'TabMouseUp must restore ActiveControl');
+        Main.ActiveControl := Main.tabBar;
+        Main.FormActivate(Main);
+        Assert.AreSame(Frame, Main.ActiveControl, 'FormActivate must restore ActiveControl');
+        Main.ActiveControl := Main.tabBar;
+        Main.Perform(WM_HOTKEY, 2, 0);
+        Assert.AreSame(Frame, Main.ActiveControl, 'ShowFocus hotkey must restore ActiveControl when visible');
+
+        // A stray WM_CHAR arriving on frmMain must be forwarded to the active terminal frame.
+        Main.Perform(WM_CHAR, Ord('e'), 0);
+        Main.Perform(WM_CHAR, Ord('c'), 0);
+        Main.Perform(WM_CHAR, Ord('h'), 0);
+        Main.Perform(WM_CHAR, Ord('o'), 0);
+        Main.Perform(WM_CHAR, Ord(' '), 0);
+        Main.Perform(WM_CHAR, Ord('F'), 0);
+        Main.Perform(WM_CHAR, Ord('W'), 0);
+        Main.Perform(WM_CHAR, Ord('D'), 0);
+        Main.Perform(WM_CHAR, 13, 0);
+        Deadline := GetTickCount64 + 8000;
+        Repeat
+          Frame.Session.Poll;
+          If Pos('FWD', Frame.Session.Buffer.Text) > 0 Then
+            Break;
+          Sleep(20);
+        Until GetTickCount64 >= Deadline;
+        Assert.IsTrue(Pos('FWD', Frame.Session.Buffer.Text) > 0, 'Stray WM_CHAR on frmMain must reach shell');
+
+        // Explicit NewTabCwd must inherit the live directory even when OpenTabCwd is False.
+        Frame.Session.SendText('cd /d "' + SubDir + '"' + #13);
+        Deadline := GetTickCount64 + 8000;
+        Repeat
+          Frame.Session.Poll;
+          If SameText(ExcludeTrailingPathDelimiter(Frame.Session.Directory), ExcludeTrailingPathDelimiter(SubDir)) Then
+            Break;
+          Sleep(20);
+        Until GetTickCount64 >= Deadline;
+        Main.ExecuteTerminalAction(gskKeybindingsLocalNewTabCwd);
+        Assert.AreEqual(2, Main.Controller.Count);
+        Assert.AreEqual(LowerCase(ExcludeTrailingPathDelimiter(SubDir)),
+        LowerCase(ExcludeTrailingPathDelimiter(Main.Controller.ActiveSession.Directory)), 'NewTabCwd must inherit directory');
+
+        // Failed NewTab must preserve existing views instead of leaving a blank panel.
+        Settings.General.DefaultShell := TPath.Combine(Root, 'missing-shell.exe');
+        Assert.WillRaise(
+        Procedure
+        Begin
+        Main.ExecuteTerminalAction(gskKeybindingsLocalNewTab);
+        End, EFileNotFoundException);
+        Assert.IsNotNull(Main.ActiveTerminalFrame, 'Failed NewTab must keep existing terminal view');
+      Finally
+        SetKeyboardState(SavedKeyboard);
+        Main.Free;
+        Settings.Free;
+        If TDirectory.Exists(Root) Then
+          TDirectory.Delete(Root, True);
+      End;
+    End;
 
 /// <summary>Checks the VTE-compatible enabled default and fragmented negotiation independent of tracking and screen selection.</summary>
 
@@ -527,20 +813,52 @@ Implementation
 
 /// <summary>Git SDK Bash and wrapper-launched Zsh expose their live filesystem directory.</summary>
 
+  Function FinalPathName(Handle : THandle; Path : PWideChar; Size, Flags : DWORD) : DWORD; Stdcall; External 'kernel32.dll' Name 'GetFinalPathNameByHandleW';
+
+  Function CanonicalDirectory(Const Path : String) : String;
+    Var
+      Handle : THandle;
+      Size   : DWORD;
+      Buffer : String;
+    Begin
+      Result := ExcludeTrailingPathDelimiter(Path);
+      Handle := CreateFile(PChar(Path), 0, FILE_SHARE_READ Or FILE_SHARE_WRITE Or FILE_SHARE_DELETE, Nil, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, 0);
+      If Handle = INVALID_HANDLE_VALUE Then
+        Exit;
+      Try
+        Size := FinalPathName(Handle, Nil, 0, 0);
+        If Size = 0 Then
+          Exit;
+        SetLength(Buffer, Size);
+        Size := FinalPathName(Handle, PChar(Buffer), Size, 0);
+        If (Size > 0) And (Size < Cardinal(Length(Buffer))) Then
+          Begin
+            SetLength(Buffer, Size);
+            If Copy(Buffer, 1, 4) = '\\?\' Then
+              Delete(Buffer, 1, 4);
+            Result := ExcludeTrailingPathDelimiter(Buffer);
+          End;
+      Finally
+        CloseHandle(Handle);
+      End;
+    End;
+
   Procedure TTerminalTests.GitShellLiveDirectory;
     Var
-      Settings : TGuakeSettings;
-      Session  : TTerminalSession;
-      Profile  : TShellProfile;
-      Kind     : TGuakeShell;
-      Root     : String;
-      Target   : String;
-      Deadline : UInt64;
+      Settings       : TGuakeSettings;
+      Session        : TTerminalSession;
+      Profile        : TShellProfile;
+      Kind           : TGuakeShell;
+      Root           : String;
+      Target         : String;
+      ExpectedTarget : String;
+      Deadline       : UInt64;
     Begin
       Root   := TPath.Combine(TPath.GetTempPath, TPath.GetRandomFileName);
       Target := TPath.Combine(Root, 'git + directory');
       TDirectory.CreateDirectory(Target);
-      Settings := TGuakeSettings.Create(Root + '.ini');
+      ExpectedTarget := CanonicalDirectory(Target);
+      Settings       := TGuakeSettings.Create(Root + '.ini');
       Try
         For Kind In [gsBash, gsZsh] Do
           Begin
@@ -554,11 +872,11 @@ Implementation
               Deadline := GetTickCount64 + 15000;
               Repeat
                 Session.Poll;
-                If SameText(ExcludeTrailingPathDelimiter(Session.Directory), Target) Then
+                If SameText(CanonicalDirectory(Session.Directory), ExpectedTarget) Then
                   Break;
                 Sleep(20);
               Until GetTickCount64 >= Deadline;
-              Assert.AreEqual(LowerCase(Target), LowerCase(ExcludeTrailingPathDelimiter(Session.Directory)), Profile.Executable);
+              Assert.AreEqual(LowerCase(ExpectedTarget), LowerCase(CanonicalDirectory(Session.Directory)), Profile.Executable);
             Finally
               Session.Free;
             End;

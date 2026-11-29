@@ -830,8 +830,7 @@ Implementation
     Var
       Enabled : Boolean;
     Begin
-      Result  := 0;
-      Enabled := False;
+      Result := 0;
       If PrivateMode Then
         Case Mode Of
           1              : Enabled := fApplicationCursor;

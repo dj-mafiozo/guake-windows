@@ -95,3 +95,5 @@ Obsługiwane są `DECSCA` oraz selektywne kasowanie `DECSEL`/`DECSED` (0–2): c
 Schowek obsługuje także stałe aliasy: `Ctrl+Insert` i `Ctrl+Shift+Insert` kopiują zaznaczenie, a `Shift+Insert` wkleja. Operatory klawiatury numerycznej `/`, `*`, `-`, `+`, Enter i separator dziesiętny działają w trybie zwykłym i aplikacyjnym; separator odpowiada ustawieniom Windows (np. przecinek).
 
 Zapis sesji pobiera bieżący katalog powłoki po `cd`/`Set-Location`, a odtwarzanie uruchamia w nim nowy proces. CMD i powłoki Git SDK korzystają z odczytu katalogu procesu, PowerShell dodatkowo zgłasza lokalizację przez OSC 7 z promptu. Otwarte okno zachowuje swój monitor; wybór monitora według myszy następuje przy kolejnym pokazaniu.
+
+Wejście terminala obsługuje `Alt+<znak>` (`WM_SYSCHAR`), `Shift+Tab` bez dodatkowego znaku tabulacji, `Ctrl+Space` (`NUL`) oraz ustawienie `compat-delete`, a przed wysłaniem wpisanych znaków odpowiada na oczekujące zapytania VT z ConPTY. Aktywacja okna, kliknięcia paska kart, zamknięcie dialogów, skrót `show-focus` oraz polecenia drugiej instancji CLI zachowują fokus na aktywnym terminalu.

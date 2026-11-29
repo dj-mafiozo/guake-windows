@@ -194,7 +194,9 @@ Implementation
       Try
         If Profile.Kind In [gsBash, gsZsh] Then
           Begin
-            Sdk                           := TPath.GetFullPath(TPath.Combine(ExtractFileDir(Profile.Executable), '..\..'));
+            Sdk := Profile.GitSdkRoot;
+            If Sdk = '' Then
+              Sdk                         := TPath.GetFullPath(TPath.Combine(ExtractFileDir(Profile.Executable), '..\..'));
             Env.Values['MSYSTEM']         := 'MINGW64';
             Env.Values['TERM']            := 'xterm-256color';
             Env.Values['COLORTERM']       := 'truecolor';

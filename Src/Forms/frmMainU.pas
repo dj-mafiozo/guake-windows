@@ -79,8 +79,10 @@ Interface
         miPopupCmd            : TMenuItem;
         miPopupPowerShell     : TMenuItem;
         Procedure DrawTerminalTab    (Control : TCustomTabControl; TabIndex : Integer; Const Rect : TRect; Active : Boolean);
+        Procedure TabBarEnter        (Sender : TObject);
         Procedure TabMouseDown       (Sender : TObject; Button : TMouseButton; Shift : TShiftState; x, y : Integer);
         Procedure TabMouseMove       (Sender : TObject; Shift : TShiftState; x, y : Integer);
+        Procedure TabMouseUp         (Sender : TObject; Button : TMouseButton; Shift : TShiftState; x, y : Integer);
         Procedure ResetTabColorsClick(Sender : TObject);
         Procedure QuickOpenClick     (Sender : TObject);
         Procedure NotificationExpired(Sender : TObject);
@@ -182,6 +184,7 @@ Interface
         fLastSavedState     : String;
         fSavedBounds        : TRect;
         Procedure FocusTerminal;
+        Procedure RestoreTerminalFocus;
         Function  HasTerminalFocus     : Boolean;
         Function  OwnsForegroundWindow : Boolean;
         Procedure ApplyOpacity;
@@ -260,6 +263,7 @@ Implementation
         fController.NewTab;
       ApplySettings;
       PresentLayeredWindow;
+      RestoreTerminalFocus;
       If fSettings <> Nil Then
         ExecuteConfiguredHook(fSettings.Hooks.Show);
     End;
@@ -298,7 +302,6 @@ Implementation
           miSaveTabs.Caption            := Localizer.Text('Save Tabs');
           miRestoreTabs.Caption         := Localizer.Text('Restore Tabs');
 
-          miTrayToggle.Caption     := Localizer.Text('Show');
           miTrayToggle.Caption     := Localizer.Text('Show');
           miCustomCommands.Caption := Localizer.Text('Custom commands');
           miAbout.Caption          := Localizer.Text('About');
@@ -392,7 +395,20 @@ Implementation
     End;
 
   Procedure TfrmMain.WndProc(Var Message : TMessage);
+    Var
+      Frame : TfraTerminal;
     Begin
+      If Not fComposing And (Application.ModalLevel = 0) And
+      ((Message.Msg = WM_KEYDOWN) Or (Message.Msg = WM_CHAR) Or (Message.Msg = WM_SYSKEYDOWN) Or (Message.Msg = WM_SYSCHAR)) Then
+        Begin
+          Frame := ActiveTerminalFrame;
+          If (Frame <> Nil) And Frame.CanFocus Then
+            Begin
+              RestoreTerminalFocus;
+              Message.Result := Frame.Perform(Message.Msg, Message.WParam, Message.LParam);
+              Exit;
+            End;
+        End;
       If Not fComposing And ((Message.Msg = WM_PAINT) Or (Message.Msg = WM_SIZE) Or
       (Message.Msg = WM_WINDOWPOSCHANGED) Or (Message.Msg = WM_SHOWWINDOW)) Then
         fLayeredDirty := True;
@@ -591,6 +607,7 @@ Implementation
       Finally
         Dialog.Free;
       End;
+      RestoreTerminalFocus;
     End;
 
   Procedure TfrmMain.AboutClick(Sender : TObject);
@@ -604,6 +621,7 @@ Implementation
       Finally
         Dialog.Free;
       End;
+      RestoreTerminalFocus;
     End;
 
   Procedure TfrmMain.QuitClick(Sender : TObject);
@@ -1093,6 +1111,16 @@ Implementation
       Canvas.TextRect(TextRect, TextRect.Left, TextRect.Top + Max(0, (TextRect.Bottom - TextRect.Top - Canvas.TextHeight(Title)) Div 2), Title);
     End;
 
+  Procedure TfrmMain.TabBarEnter(Sender : TObject);
+    Begin
+      RestoreTerminalFocus;
+    End;
+
+  Procedure TfrmMain.TabMouseUp(Sender : TObject; Button : TMouseButton; Shift : TShiftState; x, y : Integer);
+    Begin
+      RestoreTerminalFocus;
+    End;
+
   Procedure TfrmMain.TabMouseMove(Sender : TObject; Shift : TShiftState; x, y : Integer);
     Var
       Index : Integer;
@@ -1337,7 +1365,26 @@ Implementation
       SetForegroundWindow(Handle);
       Frame := ActiveTerminalFrame;
       If (Frame <> Nil) And Frame.CanFocus Then
-        Frame.SetFocus;
+        Begin
+          Frame.SetFocus;
+          If HasTerminalFocus And (GetFocus <> Frame.Handle) Then
+            Winapi.Windows.SetFocus(Frame.Handle);
+        End;
+    End;
+
+  Procedure TfrmMain.RestoreTerminalFocus;
+    Var
+      Frame : TfraTerminal;
+    Begin
+      If (csDestroying In ComponentState) Or Not Visible Or (Application.ModalLevel > 0) Then
+        Exit;
+      Frame := ActiveTerminalFrame;
+      If (Frame <> Nil) And Frame.CanFocus Then
+        Begin
+          ActiveControl := Frame;
+          If HasTerminalFocus And (GetFocus <> Frame.Handle) Then
+            Winapi.Windows.SetFocus(Frame.Handle);
+        End;
     End;
 
   Procedure TfrmMain.TrayDblClick(Sender : TObject);
@@ -1349,6 +1396,7 @@ Implementation
     Begin
       If focusTimer <> Nil Then
         focusTimer.Enabled := False;
+      RestoreTerminalFocus;
     End;
 
 /// <summary>Defers evaluation until Windows has selected the next foreground window; lazy mode waits 300 ms.</summary>
@@ -1735,7 +1783,6 @@ Implementation
     Begin
       If fUpdatingTabs Or (fController = Nil) Or (tabBar.TabIndex < 0) Then
         Exit;
-      ClearTerminalViews;
       fController.SelectTab(tabBar.TabIndex);
     End;
 
@@ -1751,6 +1798,7 @@ Implementation
           fController.ActiveTab.Name := Name;
           UpdateTerminalTitles;
         End;
+      RestoreTerminalFocus;
     End;
 
 /// <summary>Dispatches protocol actions without evaluating JSON as executable code.</summary>
@@ -1955,8 +2003,9 @@ Implementation
       Else If Message.WParam = 2 Then
         Begin
           If Not Visible Then
-            SetTerminalVisible(True);
-          SetForegroundWindow(Handle);
+            SetTerminalVisible(True)
+          Else
+            FocusTerminal;
         End;
     End;
 
@@ -1997,10 +2046,9 @@ Implementation
 
   Procedure TfrmMain.ExecuteTerminalAction(Action : TGuakeSetting);
     Var
-      Frame  : TfraTerminal;
-      Dialog : TdmDialogs;
-      Index  : Integer;
-      Point  : TPoint;
+      Frame : TfraTerminal;
+      Index : Integer;
+      Point : TPoint;
     Begin
       If fController = Nil Then
         Exit;
@@ -2039,16 +2087,15 @@ Implementation
           fController.NewTab('', 'cmd');
         gskKeybindingsLocalNewTabPowerShell :
           fController.NewTab('', 'powershell');
-        gskKeybindingsLocalNewTab, gskKeybindingsLocalNewTabCwd :
-          Begin
-            ClearTerminalViews;
+        gskKeybindingsLocalNewTab :
+          fController.NewTab;
+        gskKeybindingsLocalNewTabCwd :
+          If fController.ActiveSession <> Nil Then
+            fController.NewTab(fController.ActiveSession.Directory)
+          Else
             fController.NewTab;
-          End;
         gskKeybindingsLocalNewTabHome :
-          Begin
-            ClearTerminalViews;
-            fController.NewTab(GetEnvironmentVariable('USERPROFILE'));
-          End;
+          fController.NewTab(GetEnvironmentVariable('USERPROFILE'));
         gskKeybindingsLocalCloseTab :
           If ConfirmClose(False) Then
             Begin
@@ -2062,10 +2109,7 @@ Implementation
               fController.CloseTerminal;
             End;
         gskKeybindingsLocalSplitTabHorizontal, gskKeybindingsLocalSplitTabVertical :
-          Begin
-            ClearTerminalViews;
-            fController.Split(Action = gskKeybindingsLocalSplitTabVertical);
-          End;
+          fController.Split(Action = gskKeybindingsLocalSplitTabVertical);
         gskKeybindingsLocalClipboardCopy :
           If Frame <> Nil Then
             Frame.CopySelection;
@@ -2077,31 +2121,19 @@ Implementation
             Frame.SelectAll;
         gskKeybindingsLocalPreviousTab, gskKeybindingsLocalPreviousTabAlt :
           If fController.Count > 0 Then
-            Begin
-              ClearTerminalViews;
-              fController.SelectTab((fController.ActiveIndex + fController.Count - 1) Mod fController.Count);
-            End;
+            fController.SelectTab((fController.ActiveIndex + fController.Count - 1) Mod fController.Count);
         gskKeybindingsLocalNextTab, gskKeybindingsLocalNextTabAlt :
           If fController.Count > 0 Then
-            Begin
-              ClearTerminalViews;
-              fController.SelectTab((fController.ActiveIndex + 1) Mod fController.Count);
-            End;
+            fController.SelectTab((fController.ActiveIndex + 1) Mod fController.Count);
         gskKeybindingsLocalSwitchTab1..gskKeybindingsLocalSwitchTab10 :
           Begin
             Index := Ord(Action) - Ord(gskKeybindingsLocalSwitchTab1);
             If Index < fController.Count Then
-              Begin
-                ClearTerminalViews;
-                fController.SelectTab(Index);
-              End;
+              fController.SelectTab(Index);
           End;
         gskKeybindingsLocalSwitchTabLast :
           If fController.Count > 0 Then
-            Begin
-              ClearTerminalViews;
-              fController.SelectTab(fController.Count - 1);
-            End;
+            fController.SelectTab(fController.Count - 1);
         gskKeybindingsLocalMoveTabLeft :
           If fController.ActiveIndex > 0 Then
             fController.MoveTab(fController.ActiveIndex, fController.ActiveIndex - 1);

@@ -254,11 +254,58 @@ Implementation
     End;
 
   Procedure TfraTerminal.WndProc(Var Message : TMessage);
+    Var
+      Key : Char;
     Begin
       If Message.Msg = WM_GETDLGCODE Then
         Begin
           Message.Result := DLGC_WANTALLKEYS Or DLGC_WANTCHARS Or DLGC_WANTARROWS Or DLGC_WANTTAB;
           Exit;
+        End;
+      If (Message.Msg = WM_KEYUP) Or (Message.Msg = WM_SYSKEYUP) Then
+        fSuppressChar := False;
+      If Message.Msg = WM_SYSCHAR Then
+        Begin
+          If fSuppressChar Then
+            Begin
+              fSuppressChar  := False;
+              Message.Result := 0;
+              Exit;
+            End;
+          If (fSession <> Nil) And (Message.WParam <> 0) And (GetKeyState(VK_CONTROL) >= 0) Then
+            Begin
+              Key := Char(Message.WParam);
+              If (Key >= #$D800) And (Key <= #$DBFF) Then
+                Begin
+                  fSurrogate     := Key;
+                  Message.Result := 0;
+                  Exit;
+                End;
+              If (fSurrogate <> #0) And (Key >= #$DC00) And (Key <= #$DFFF) Then
+                Begin
+                  Send(#27 + fSurrogate + Key);
+                  fSurrogate := #0;
+                End
+              Else
+                Begin
+                  fSurrogate := #0;
+                  If Key = #8 Then
+                    Begin
+                      If fSettings.General.CompatBackspace = 'ascii-delete' Then
+                        Send(#27#127)
+                      Else If fSettings.General.CompatBackspace = 'delete-sequence' Then
+                        Send(#27#27'[3~')
+                      Else
+                        Send(#27#8);
+                    End
+                  Else If (Key = #13) And fSession.Buffer.NewLineMode Then
+                    Send(#27#13#10)
+                  Else
+                    Send(#27 + Key);
+                End;
+              Message.Result := 0;
+              Exit;
+            End;
         End;
       If (Message.Msg = WM_KEYDOWN) Or (Message.Msg = WM_SYSKEYDOWN) Then
         Begin
@@ -273,20 +320,31 @@ Implementation
         End
       Else
         Inherited;
-      If Not(csDestroying In ComponentState) And (fSession <> Nil) Then
-        If (Message.Msg = WM_SETFOCUS) Or (Message.Msg = WM_KILLFOCUS) Then
-          Begin
-            InvalidateSurface(False);
-            If Not fSession.Exited And fSession.Buffer.FocusReporting Then
-              If Message.Msg = WM_SETFOCUS Then
-                fSession.SendText(#27'[I')
-              Else
-                fSession.SendText(#27'[O');
-          End;
+      If Not(csDestroying In ComponentState) And ((Message.Msg = WM_SETFOCUS) Or (Message.Msg = WM_KILLFOCUS)) Then
+        Begin
+          fSuppressChar := False;
+          fSurrogate    := #0;
+          If fSession <> Nil Then
+            Begin
+              InvalidateSurface(False);
+              If Not fSession.Exited And fSession.Buffer.FocusReporting Then
+                Begin
+                  If fSession.Poll Then
+                    RefreshTick(Nil);
+                  If Not fSession.Exited And fSession.Buffer.FocusReporting Then
+                    If Message.Msg = WM_SETFOCUS Then
+                      fSession.SendText(#27'[I')
+                    Else
+                      fSession.SendText(#27'[O');
+                End;
+            End;
+        End;
     End;
 
   Procedure TfraTerminal.Bind(Session : TTerminalSession; Settings : TGuakeSettings);
     Begin
+      fSuppressChar     := False;
+      fSurrogate        := #0;
       fWheelRemainder   := 0;
       fWheelContext     := '';
       fMouseCellValid   := False;
@@ -486,8 +544,11 @@ Implementation
               Inc(Count);
               Inc(x, 2);
             End;
-          fAsciiClip[Parity] := CreatePolyPolygonRgn(Points[0], Counts[0], Count, WINDING);
-          Win32Check(fAsciiClip[Parity] <> 0);
+          If Count > 0 Then
+            Begin
+              fAsciiClip[Parity] := CreatePolyPolygonRgn(Points[0], Counts[0], Count, WINDING);
+              Win32Check(fAsciiClip[Parity] <> 0);
+            End;
         End;
       fClipColumns := fSession.Buffer.Columns;
       fClipRows    := fSession.Buffer.Rows;
@@ -575,6 +636,8 @@ Implementation
         Begin
           For Parity := 0 To 1 Do
             Begin
+              If fAsciiClip[Parity] = 0 Then
+                Continue;
               Spaced := RunText;
               For j  := 1 To RunLength Do
                 If ((RunStart + j - 1) And 1) <> Parity Then
@@ -870,6 +933,23 @@ Implementation
 
 /// <summary>Reports only blinking foreground that can affect a visible cell, excluding conceal and wide continuations.</summary>
 
+  Function LinesEqual(Const a, b : TTerminalLine) : Boolean;
+    Var
+      i : Integer;
+    Begin
+      Result := Length(a) = Length(b);
+      If Not Result Then
+        Exit;
+      For i := 0 To High(a) Do
+        If (a[i].Text <> b[i].Text) Or (a[i].Foreground <> b[i].Foreground) Or (a[i].Background <> b[i].Background) Or
+        (a[i].Bold <> b[i].Bold) Or (a[i].Italic <> b[i].Italic) Or (a[i].Underline <> b[i].Underline) Or
+        (a[i].UnderlineStyle <> b[i].UnderlineStyle) Or (a[i].UnderlineColor <> b[i].UnderlineColor) Or
+        (a[i].Faint <> b[i].Faint) Or (a[i].Conceal <> b[i].Conceal) Or (a[i].Blink <> b[i].Blink) Or
+        (a[i].Strike <> b[i].Strike) Or (a[i].Overline <> b[i].Overline) Or (a[i].Inverse <> b[i].Inverse) Or
+        (a[i].Continuation <> b[i].Continuation) Or (a[i].Hyperlink <> b[i].Hyperlink) Then
+          Exit(False);
+    End;
+
   Function LineHasBlink(Const Line : TTerminalLine; Columns : Integer) : Boolean;
     Var
       x : Integer;
@@ -956,8 +1036,7 @@ Implementation
           For Row       := 0 To fSession.Buffer.Rows - 1 Do
             Begin
               CurrentLine     := fSession.Buffer.LineCells(scroll.Position + Row);
-              fDirtyRows[Row] := Full Or (Length(CurrentLine) <> Length(fRasterLines[Row])) Or
-              ((Length(CurrentLine) > 0) And Not CompareMem(@CurrentLine[0], @fRasterLines[Row][0], Length(CurrentLine) * SizeOf(TTerminalCell)));
+              fDirtyRows[Row] := Full Or Not LinesEqual(CurrentLine, fRasterLines[Row]);
               If fDirtyRows[Row] Then
                 Begin
                   fRasterLines[Row] := Copy(CurrentLine);
@@ -1108,6 +1187,10 @@ Implementation
     Begin
       If (fSession = Nil) Or fSession.Exited Then
         Exit;
+      If fSession.Poll Then
+        RefreshTick(Nil);
+      If fSession.Exited Then
+        Exit;
       If fHasSelection Then
         Begin
           fHasSelection := False;
@@ -1157,6 +1240,10 @@ Implementation
         End;
       If fSession = Nil Then
         Exit;
+      If Not fSession.Exited And fSession.Poll Then
+        RefreshTick(Nil);
+      If fSession.Exited Then
+        Exit;
       Modifier := 1 + Ord(ssShift In Shift) + 2 * Ord(ssAlt In Shift) + 4 * Ord(ssCtrl In Shift);
       Final    := '';
       s        := '';
@@ -1187,13 +1274,30 @@ Implementation
       End;
       If (Key >= VK_F5) And (Key <= VK_F12) Then
         Number := FNumbers[Key - VK_F1];
-      If Number > 0 Then
+      If (Key = VK_DELETE) And (Modifier = 1) Then
+        Begin
+          If fSettings.General.CompatDelete = 'ascii-delete' Then
+            s := #127
+          Else If fSettings.General.CompatDelete = 'ascii-backspace' Then
+            s := #8
+          Else
+            s := #27'[3~';
+        End
+      Else If Number > 0 Then
         If Modifier = 1 Then
           s := Format(#27'[%d~', [Number])
         Else
           s := Format(#27'[%d;%d~', [Number, Modifier]);
       If (Key = VK_TAB) And (ssShift In Shift) Then
-        s    := #27'[Z';
+        Begin
+          s             := #27'[Z';
+          fSuppressChar := True;
+        End;
+      If (s = '') And (Key = VK_SPACE) And (ssCtrl In Shift) And Not(ssAlt In Shift) Then
+        Begin
+          s             := #0;
+          fSuppressChar := True;
+        End;
       Keypad := #0;
       If fSession.Buffer.ApplicationKeypad And (Modifier = 1) Then
         Begin
@@ -1279,6 +1383,8 @@ Implementation
         End;
       If Key = #0 Then
         Exit;
+      If (fSession <> Nil) And Not fSession.Exited And fSession.Poll Then
+        RefreshTick(Nil);
       s := Key;
       If (Key = #13) And (fSession <> Nil) And fSession.Buffer.NewLineMode Then
         s := #13#10;
@@ -1714,7 +1820,6 @@ Implementation
   Function TfraTerminal.LinkAt(x, y : Integer) : String;
     Var
       p     : TPoint;
-      i     : Integer;
       Index : Integer;
     Begin
       Result := '';

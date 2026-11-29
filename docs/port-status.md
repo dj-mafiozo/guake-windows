@@ -1,6 +1,6 @@
 ﻿# Stan portu Guake dla Windows
 
-Stan kodu na 27 listopada 2026, wersja 1.0.63.96. Punkt odniesienia: lokalny `../guake`, rewizja `0911ddfe25a0c4019d2516b90982854d192e91cd`, oraz [zrzuty Manjaro](visual-reference.md). [Inwentarz źródłowy](guake-contract.json) opisuje oryginał, nie zakres ukończonego portu. Pełna zgodność funkcjonalna i wizualna pozostaje do osiągnięcia.
+Stan kodu na 29 listopada 2026, wersja 1.0.64.97. Punkt odniesienia: lokalny `../guake`, rewizja `0911ddfe25a0c4019d2516b90982854d192e91cd`, oraz [zrzuty Manjaro](visual-reference.md). [Inwentarz źródłowy](guake-contract.json) opisuje oryginał, nie zakres ukończonego portu. Pełna zgodność funkcjonalna i wizualna pozostaje do osiągnięcia.
 
 ## Co działa, a co jeszcze wymaga implementacji
 
@@ -609,3 +609,15 @@ Odczyt katalogu korzysta z wewnętrznego układu PEB/parametrów procesu Win64 i
 Zmienione jednostki zostały sformatowane bieżącym profilem doFormat.bat. Profil zmienił również wcięcia w tych plikach; kontrola diffu bez białych znaków oddziela te zmiany od implementacji. Pozostałych jednostek nie formatowano.
 
 Weryfikacja końcowa 1.0.63.96 (27 listopada 2026): 196/196 scenariuszy DUnitX, bez błędów i wycieków. Sprawdzono katalogi CMD, PowerShell, Bash i Zsh, zapis/odtworzenie CMD i PowerShella, skróty schowka oraz dokładny strumień numpada w ConPTY. Środowisko udostępniało trzy monitory; test utrzymania otwartego okna na wybranym ekranie wykonał wariant między monitorami. Cztery projekty Win64 Debug oraz aplikacja i wrapper Win64 Release zbudowane poprawnie, bez zmiany DPROJ podczas budowania. Formatter bez błędów; sprawdzony diff, w tym bez zmian białych znaków. Raport: bin/tests/test-results.xml. Pakiet: bin/guake-1.0.63.96-Win64.zip z pasującymi EXE/PDB.
+
+## Wejście klawiatury, fokus okna i stabilność sesji — 1.0.64.97
+
+- Tłumienie znaków po skrótach i klawiaturze numerycznej jest zerowane także na `WM_KEYUP`, `WM_SYSKEYUP`, `WM_SETFOCUS`, `WM_KILLFOCUS` i przy ponownym `Bind`, wraz z osieroconym wysokim surogatem UTF-16. Eliminuje to połykanie pierwszego znaku przekazanego bezpośrednio przez `WM_CHAR` (np. IME, Alt+Numpad, emoji) po skrócie bez `WM_CHAR`.
+- `TfraTerminal.Send`, `KeyDown`, `KeyPress` oraz raportowanie fokusu odczytują najpierw oczekujące wyjście ConPTY i odpowiadają na bieżące zapytania VT (np. `CSI 6 n` / `DA`) przed wysłaniem pierwszych wpisywanych znaków; wykrywają też świeżo zakończony proces zamiast zgłaszać `EInvalidOpException`.
+- Poprawiono obsługę klawiszy: `Shift+Tab` tłumi następcze `WM_CHAR(#9)` po wysłaniu `CSI Z`, `Ctrl+Space` wysyła `NUL` (`#0`), `Alt+<znak>` jest obsługiwane z `WM_SYSCHAR` (z poszanowaniem `CompatBackspace` i `NewLineMode`), a `VK_DELETE` respektuje ustawienie `compat-delete`.
+- Pasek kart (`tabBar`) ma `TabStop = False` i oddaje fokus aktywnej ramce terminala (`TabBarEnter`, `TabMouseUp`). `FormShow`, `FormActivate`, `WM_HOTKEY` (`show-focus`), zamknięcie dialogów oraz `frmSearch` przywracają fokus terminala, a zabłąkane `WM_KEYDOWN`/`WM_CHAR`/`WM_SYSKEYDOWN`/`WM_SYSCHAR` trafiające bezpośrednio do `frmMain` są przekazywane do aktywnego terminala. Druga instancja CLI przekazuje głównej instancji uprawnienie `AllowSetForegroundWindow`.
+- Usunięto przedwczesne `ClearTerminalViews` przed `NewTab`/`Split`/`SelectTab`, dzięki czemu nieudane uruchomienie powłoki nie zostawia pustego panelu, a aktywny widok nie znika przed utworzeniem nowej sesji. Akcja `new-tab-cwd` jawnie przekazuje bieżący katalog również przy wyłączonym `open-tab-cwd`.
+- Środowisko sesji `gsZsh` używa `Profile.GitSdkRoot` zamiast ścieżki względnej od katalogu `git-zsh.exe`. `PrepareAsciiClips` obsługuje terminal o szerokości 1 kolumny, a porównywanie wierszy cache korzysta z `LinesEqual` zamiast `CompareMem` na rekordach z polami `String`.
+- Dodano plik `GEMINI.md` odwołujący się do `@AGENTS.md`. Test `GitShellLiveDirectory` porównuje ścieżki kanoniczne (`GetFinalPathNameByHandleW`), co eliminuje fałszywy błąd przy katalogach pod NTFS junction.
+
+Weryfikacja 1.0.64.97 (29 listopada 2026): formatter `doFormat.bat` bez błędów na wszystkich zmienionych jednostkach, DFM w UTF-8 z BOM; cztery projekty Win64 Debug oraz aplikacja i wrapper Win64 Release zbudowane poprawnie do katalogu izolowanego (działające `bin\Win64\git-zsh.exe` blokowało domyślny katalog wyjściowy), bez modyfikacji DPROJ podczas budowania. Testy DUnitX: 197/198 zaliczonych, 0 wycieków (w tym dwa nowe testy regresyjne dla klawiatury, zapytań DSR, fokusu i zachowania widoków); jedyne niepowodzenie dotyczy `RefocusAndLazyHideRespectForeground` w środowisku bez aktywnego okna pierwszego planu (`GetForegroundWindow = 0`).
