@@ -39,6 +39,12 @@ Interface
         [Test] Procedure LiveDirectorySurvivesSessionRestore;
         /// <summary>Sprawdza odczyt katalogu żywego Bash i Zsh uruchomionego przez wrapper.</summary>
         [Test] Procedure GitShellLiveDirectory;
+        /// <summary>Sprawdza zachowanie logicznej ścieżki Git SDK przez junction, cd i odtworzenie sesji.</summary>
+        [Test] Procedure GitSessionRestorePreservesLogicalPath;
+        /// <summary>Sprawdza odtworzenie tekstu jako ograniczonej historii bez wykonywania kontrolek VT.</summary>
+        [Test] Procedure SavedScrollbackRespectsLimitAndIgnoresControls;
+        /// <summary>Sprawdza zapis tekstu do pliku sesji v2 i zgodność odczytu ze starszym układem v1.</summary>
+        [Test] Procedure SessionFileRestoresTerminalText;
         /// <summary>Sprawdza zachowanie monitora otwartego okna po przesunięciu myszy na inny ekran.</summary>
         [Test] Procedure OpenTerminalKeepsItsMonitor;
         /// <summary>Sprawdza odpowiedzi DECREQTPARM oraz zachowanie kursora, atrybutów i zawinięcia.</summary>
@@ -1051,6 +1057,179 @@ Implementation
           End;
       Finally
         Settings.Free;
+        TDirectory.Delete(Root, True);
+      End;
+    End;
+
+  Procedure TTerminalTests.SavedScrollbackRespectsLimitAndIgnoresControls;
+    Var
+      Source   : TTerminalBuffer;
+      Restored : TTerminalBuffer;
+      Saved    : String;
+    Begin
+      Source   := TTerminalBuffer.Create(8, 2, 3);
+      Restored := TTerminalBuffer.Create(8, 2, 2);
+      Try
+        Source.FeedText('one' + #13#10 + 'two' + #13#10 + 'three');
+        Saved := Source.SavedText;
+        Assert.AreEqual('one' + #13#10 + 'two' + #13#10 + 'three', Saved);
+        Source.FeedText(#27 + '[?1049hALT');
+        Assert.AreEqual(Saved, Source.SavedText, 'Alternate screen must not replace primary history');
+        Restored.RestoreScrollback(Saved);
+        Assert.AreEqual(4, Restored.TotalLines);
+        Assert.AreEqual('two', Restored.LineText(0));
+        Assert.AreEqual('three', Restored.LineText(1));
+        Assert.AreEqual('', Restored.LineText(2), 'New process keeps a fresh screen');
+        Restored.RestoreScrollback(#27 + ']0;unsafe' + #7 + #27 + '[6npayload');
+        Assert.AreEqual('', Restored.Title);
+        Assert.AreEqual('', Restored.TakeResponses);
+        Assert.IsTrue(Pos('payload', Restored.SavedText) > 0);
+        Restored.RestoreScrollback('A' + #$0301 + '界');
+        Assert.AreEqual('A' + #$0301 + '界', Restored.LineText(0));
+        Restored.SetHistoryLimit(0);
+        Restored.RestoreScrollback(Saved);
+        Assert.AreEqual(Restored.Rows, Restored.TotalLines);
+      Finally
+        Restored.Free;
+        Source.Free;
+      End;
+    End;
+
+  Procedure TTerminalTests.SessionFileRestoresTerminalText;
+    Var
+      Settings   : TGuakeSettings;
+      Controller : TTerminalController;
+      Restored   : TTerminalController;
+      Root       : String;
+      FileName   : String;
+      Legacy     : String;
+      Deadline   : UInt64;
+    Begin
+      Root := TPath.Combine(TPath.GetTempPath, TPath.GetRandomFileName);
+      TDirectory.CreateDirectory(Root);
+      Settings                     := TGuakeSettings.Create(TPath.Combine(Root, 'test.ini'));
+      Settings.General.HistorySize := 50;
+      Controller                   := TTerminalController.Create(Settings);
+      Restored                     := TTerminalController.Create(Settings);
+      Try
+        Controller.NewTab(Root, 'cmd');
+        Controller.ActiveSession.SendText('echo __SAVED_TEXT__' + #13);
+        Deadline := GetTickCount64 + 10000;
+        Repeat
+          Controller.Poll;
+          If Pos('__SAVED_TEXT__', Controller.ActiveSession.Buffer.Text) > 0 Then
+            Break;
+          Sleep(20);
+        Until GetTickCount64 >= Deadline;
+        Assert.IsTrue(Pos('__SAVED_TEXT__', Controller.ActiveSession.Buffer.Text) > 0);
+        FileName := TPath.Combine(Root, 'session.json');
+        Legacy   := Controller.SessionState;
+        Controller.SaveSession(FileName);
+        Assert.IsTrue(Pos('"version":2', TFile.ReadAllText(FileName, TEncoding.UTF8)) > 0);
+        Restored.LoadSession(FileName);
+        Assert.IsTrue(Pos('__SAVED_TEXT__', Restored.ActiveSession.Buffer.Text) > 0);
+        Assert.IsTrue(Restored.ActiveSession.Buffer.TotalLines <= Restored.ActiveSession.Buffer.Rows + 50);
+        Restored.RestoreState(Legacy);
+        Assert.AreEqual(1, Restored.Count, 'Legacy layout v1 must remain readable');
+      Finally
+        Restored.Free;
+        Controller.Free;
+        Settings.Free;
+        TDirectory.Delete(Root, True);
+      End;
+    End;
+
+  Procedure TTerminalTests.GitSessionRestorePreservesLogicalPath;
+    Var
+      Settings   : TGuakeSettings;
+      Controller : TTerminalController;
+      Restored   : TTerminalController;
+      Linker     : TConPtySession;
+      Root       : String;
+      Physical   : String;
+      AliasPath  : String;
+      Target     : String;
+      Shell      : String;
+      State      : String;
+      Expected   : String;
+      Output     : String;
+      StartAt    : Integer;
+      EndAt      : Integer;
+      Deadline   : UInt64;
+    Begin
+      Root      := TPath.Combine(TPath.GetTempPath, TPath.GetRandomFileName);
+      Physical  := TPath.Combine(Root, 'physical');
+      AliasPath := TPath.Combine(Root, 'logical alias');
+      TDirectory.CreateDirectory(TPath.Combine(Physical, 'child'));
+      Settings := TGuakeSettings.Create(TPath.Combine(Root, 'test.ini'));
+      Try
+        Linker := TConPtySession.Create(GetEnvironmentVariable('COMSPEC'), '/d /c mklink /J ' +
+        QuoteProcessArgument(AliasPath) + ' ' + QuoteProcessArgument(Physical), Root, 80, 24);
+        Try
+          Deadline := GetTickCount64 + 10000;
+          While Linker.Running And (GetTickCount64 < Deadline) Do
+            Sleep(20);
+          Assert.IsFalse(Linker.Running);
+          Assert.AreEqual(Cardinal(0), Linker.ExitCode);
+        Finally
+          Linker.Free;
+        End;
+        Target := TPath.Combine(AliasPath, 'child');
+        For Shell In TArray<String>.Create('bash', 'zsh') Do
+          Begin
+            Controller := TTerminalController.Create(Settings);
+            Restored   := TTerminalController.Create(Settings);
+            Try
+              Controller.NewTab(AliasPath, Shell);
+              Assert.AreEqual('logical alias', ExtractFileName(ExcludeTrailingPathDelimiter(Controller.ActiveSession.Directory)),
+              Shell + ' initial directory must preserve the junction alias');
+              Target := TPath.Combine(Controller.ActiveSession.Directory, 'child');
+              Controller.ActiveSession.SendText('cd child' + #13);
+              Deadline := GetTickCount64 + 15000;
+              Repeat
+                Controller.Poll;
+                If SameText(Target, Controller.ActiveSession.Directory) Then
+                  Break;
+                Sleep(20);
+              Until GetTickCount64 >= Deadline;
+              Assert.AreEqual(LowerCase(Target), LowerCase(Controller.ActiveSession.Directory), Shell + ' logical cd');
+              Controller.ActiveSession.SendText('printf ''__BEFORE_PWD__%s__END__\n'' "$PWD"' + #13);
+              Deadline := GetTickCount64 + 15000;
+              Repeat
+                Controller.Poll;
+                Output  := Controller.ActiveSession.Buffer.Text;
+                StartAt := Pos('__BEFORE_PWD__/', Output);
+                If StartAt > 0 Then
+                  Break;
+                Sleep(20);
+              Until GetTickCount64 >= Deadline;
+              Assert.IsTrue(StartAt > 0, Shell + ' must report original POSIX PWD');
+              Expected := Copy(Output, StartAt + Length('__BEFORE_PWD__'), MaxInt);
+              EndAt    := Pos('__END__', Expected);
+              Assert.IsTrue(EndAt > 0);
+              Expected := Copy(Expected, 1, EndAt - 1);
+              State    := Controller.SessionState;
+              Restored.RestoreState(State);
+              Assert.AreEqual(LowerCase(Target), LowerCase(Restored.ActiveSession.Directory), Shell + ' restored alias');
+              Restored.ActiveSession.SendText('printf ''__LOGICAL_PWD__%s__END__\n'' "$PWD"' + #13);
+              Deadline := GetTickCount64 + 15000;
+              Repeat
+                Restored.Poll;
+                If Pos('__LOGICAL_PWD__' + Expected + '__END__', Restored.ActiveSession.Buffer.Text) > 0 Then
+                  Break;
+                Sleep(20);
+              Until GetTickCount64 >= Deadline;
+              Assert.IsTrue(Pos('__LOGICAL_PWD__' + Expected + '__END__', Restored.ActiveSession.Buffer.Text) > 0,
+              Shell + ' must restore logical POSIX PWD: ' + Restored.ActiveSession.Buffer.Text);
+            Finally
+              Restored.Free;
+              Controller.Free;
+            End;
+          End;
+      Finally
+        Settings.Free;
+        If DirectoryExists(AliasPath) Then
+          Win32Check(RemoveDirectory(PChar(AliasPath)));
         TDirectory.Delete(Root, True);
       End;
     End;
@@ -7089,6 +7268,10 @@ Implementation
           Assert.AreEqual(2, Main.Controller.Count);
           Assert.AreEqual(Saved, Main.Controller.SessionState);
           Assert.IsTrue(Main.miRestoreTabs.Enabled);
+          Main.Controller.ActiveSession.Buffer.FeedText(#13#10 + '__AUTOSAVED_TEXT__');
+          Main.SessionSaveTick(Nil);
+          Assert.IsTrue(Pos('__AUTOSAVED_TEXT__', TFile.ReadAllText(SessionFile, TEncoding.UTF8)) > 0,
+          'Autosave must persist output changes without layout changes');
           Main.RestoreTabsClick(Nil);
           Assert.IsTrue(Pos('restored', fNotices.Text) > 0, fNotices.Text);
           Settings.General.UsePopup := False;

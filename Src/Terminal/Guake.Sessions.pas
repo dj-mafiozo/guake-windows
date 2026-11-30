@@ -29,6 +29,10 @@ Interface
         fId               : String;
         /// <summary>Bieżąca lub ostatnia poprawna lokalizacja robocza sesji.</summary>
         fDirectory        : String;
+        /// <summary>Ostatnia fizyczna ścieżka procesu; ogranicza rozwiązywanie junction do zmian katalogu.</summary>
+        fNativeDirectory  : String;
+        /// <summary>Ostatni przetworzony katalog OSC 7; zapobiega powtarzaniu odczytu junction w każdym poll.</summary>
+        fLastDirectoryURI : String;
         /// <summary>Nazwa własna sesji nadana przez użytkownika.</summary>
         fName             : String;
         /// <summary>Kopia programu, argumentów i rodzaju powłoki sesji.</summary>
@@ -278,11 +282,13 @@ Interface
         /// <summary>Odbiera dane sesji i przetwarza odpowiedzi oraz stan modelu.</summary>
         /// <returns>True po zmianie wymagającej odświeżenia.</returns>
         Function    Poll                                                                     : Boolean;
-        /// <summary>Serializuje odtwarzalny układ kart i podziałów do JSON v1.</summary>
-        /// <returns>Opis bez pamięci procesów i historii terminala.</returns>
-        Function    SessionState                                                             : String;
+        /// <summary>Serializuje układ kart do JSON v1 albo JSON v2 z tekstem terminali.</summary>
+        /// <returns>Opis bez pamięci procesów; przy IncludeText zawiera tekst historii i ekranu głównego.</returns>
+        /// <exception cref="EArgumentException">Opis przekracza 64 MiB po zakodowaniu do UTF-8.</exception>
+        /// <param name="IncludeText">True zapisuje także tekst buforów; False zachowuje lekki opis samego układu.</param>
+        Function    SessionState  (IncludeText : Boolean = False)                            : String;
         /// <summary>Tworzy procesy z JSON przed transakcyjnym zastąpieniem kart.</summary>
-        /// <param name="Value">Opis sesji JSON v1 o rozmiarze do 2 MiB; błędny opis nie zastępuje istniejących kart.</param>
+        /// <param name="Value">Opis sesji JSON v1 lub v2 do 64 MiB w UTF-8; błędny opis nie zastępuje istniejących kart.</param>
         /// <exception cref="EArgumentException">JSON ma niewłaściwą wersję, błędne pola lub geometrię albo przekracza limity wielkości i liczby kart lub paneli.</exception>
         /// <remarks>Błędy tworzenia procesów ConPTY są przekazywane wywołującemu; dotychczasowe karty pozostają własnością kontrolera.</remarks>
         Procedure   RestoreState  (Const Value : String);
@@ -293,7 +299,7 @@ Interface
         Procedure   SaveSession   (Const FileName : String);
         /// <summary>Wczytuje UTF-8 i transakcyjnie odtwarza karty z pliku.</summary>
         /// <param name="FileName">Ścieżka pliku używanego przez operację.</param>
-        /// <exception cref="EArgumentException">Plik przekracza limit 2 MiB albo zawiera niepoprawny opis sesji.</exception>
+        /// <exception cref="EArgumentException">Plik przekracza limit 64 MiB albo zawiera niepoprawny opis sesji.</exception>
         /// <remarks>Błędy tworzenia procesów ConPTY są przekazywane wywołującemu; dotychczasowe karty pozostają własnością kontrolera.</remarks>
         Procedure   LoadSession   (Const FileName : String);
         /// <summary>Liczba kart kontrolowanych przez obiekt.</summary>
@@ -330,6 +336,89 @@ Implementation
       Result := LowerCase(Copy(GUIDToString(Id), 2, 36));
     End;
 
+/// <summary>Odczytuje fizyczną ścieżkę katalogu po rozwiązaniu junction i dowiązań Windows.</summary>
+/// <param name="Directory">Istniejący katalog Windows; pusty ciąg nie jest rozwiązywany.</param>
+/// <returns>Ścieżka bez prefiksu urządzenia albo pusty ciąg przy błędzie odczytu.</returns>
+
+  Function PhysicalDirectory(Const Directory : String) : String;
+    Var
+      Handle : THandle;
+      Size   : DWORD;
+    Begin
+      Result := '';
+      If Directory = '' Then
+        Exit;
+      Handle := CreateFile(PChar(Directory), 0, FILE_SHARE_READ Or FILE_SHARE_WRITE Or FILE_SHARE_DELETE,
+      Nil, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, 0);
+      If Handle = INVALID_HANDLE_VALUE Then
+        Exit;
+      Try
+        SetLength(Result, 32768);
+        Size := GetFinalPathNameByHandle(Handle, PChar(Result), Length(Result), 0);
+        If (Size = 0) Or (Size >= DWORD(Length(Result))) Then
+          Exit('');
+        SetLength(Result, Size);
+        If Copy(Result, 1, 8) = '\\?\UNC\' Then
+          Result := '\\' + Copy(Result, 9, MaxInt)
+        Else If Copy(Result, 1, 4) = '\\?\' Then
+          Delete(Result, 1, 4);
+        Result := ExcludeTrailingPathDelimiter(Result);
+      Finally
+        CloseHandle(Handle);
+      End;
+    End;
+
+/// <summary>Zachowuje logiczną nazwę katalogu Git SDK zamiast fizycznego celu junction.</summary>
+/// <param name="Current">Bieżący katalog Windows zgłoszony przez proces.</param>
+/// <param name="Previous">Poprzednia logiczna ścieżka sesji, używana jako punkt odniesienia.</param>
+/// <returns>Istniejący alias katalogu albo niezmieniona ścieżka Current.</returns>
+/// <remarks>Przegląda przodków poprzedniej ścieżki. Starsze zapisy fizycznych katalogów profilu mapuje na istniejące aliasy jego folderów.</remarks>
+
+  Function LogicalShellDirectory(Const Current, Previous : String) : String;
+    Var
+      Physical, Ancestor, Resolved, Candidate, Home, PhysicalHome, Prefix : String;
+    Begin
+      Result   := Current;
+      Physical := PhysicalDirectory(Current);
+      If Physical = '' Then
+        Exit;
+      Ancestor := ExcludeTrailingPathDelimiter(Previous);
+      While Ancestor <> '' Do
+        Begin
+          Resolved := PhysicalDirectory(Ancestor);
+          Prefix   := IncludeTrailingPathDelimiter(Resolved);
+          If (Resolved <> '') And (SameText(Physical, Resolved) Or
+          SameText(Copy(Physical, 1, Length(Prefix)), Prefix)) Then
+            Begin
+              Candidate := ExcludeTrailingPathDelimiter(Ancestor) + Copy(Physical, Length(Resolved) + 1, MaxInt);
+              If DirectoryExists(Candidate) Then
+                Result := Candidate;
+              Break;
+            End;
+          Candidate := ExtractFileDir(Ancestor);
+          If SameText(Candidate, Ancestor) Then
+            Break;
+          Ancestor := Candidate;
+        End;
+      Ancestor := ExcludeTrailingPathDelimiter(GetEnvironmentVariable('USERPROFILE'));
+      If Ancestor = '' Then
+        Exit;
+      For Home In TArray<String>.Create(TPath.Combine(Ancestor, 'Documents'), TPath.Combine(Ancestor, 'Desktop'),
+      TPath.Combine(Ancestor, 'Downloads'), TPath.Combine(Ancestor, 'Pictures'), TPath.Combine(Ancestor, 'Music'),
+      TPath.Combine(Ancestor, 'Videos'), Ancestor) Do
+        Begin
+          PhysicalHome := PhysicalDirectory(Home);
+          Prefix       := IncludeTrailingPathDelimiter(PhysicalHome);
+          If (PhysicalHome <> '') And Not SameText(Home, PhysicalHome) And
+          (SameText(Result, PhysicalHome) Or SameText(Copy(Result, 1, Length(Prefix)), Prefix)) Then
+            Begin
+              Candidate := Home + Copy(Result, Length(PhysicalHome) + 1, MaxInt);
+              If DirectoryExists(Candidate) Then
+                Exit(Candidate);
+            End;
+        End;
+    End;
+
   Procedure TTerminalSession.SetCustomColors(Foreground, Background : Integer);
     Begin
       If (Foreground < -1) Or (Foreground > $FFFFFF) Or (Background < -1) Or (Background > $FFFFFF) Then
@@ -354,6 +443,8 @@ Implementation
         fDirectory := GetEnvironmentVariable('USERPROFILE');
       If fDirectory = '' Then
         fDirectory := GetCurrentDir;
+      If Profile.Kind In [gsBash, gsZsh] Then
+        fDirectory := LogicalShellDirectory(fDirectory, fDirectory);
       Limit        := Settings.General.HistorySize;
       If Settings.General.InfiniteHistory Then
         Limit := -1;
@@ -411,10 +502,11 @@ Implementation
           Result  := True;
         End;
       URI := fBuffer.DirectoryURI;
-      If Copy(URI, 1, 7) = 'file://' Then
+      If (Copy(URI, 1, 7) = 'file://') And (URI <> fLastDirectoryURI) Then
         Begin
-          Path := Copy(URI, 8, MaxInt);
-          p    := Pos('/', Path);
+          fLastDirectoryURI := URI;
+          Path              := Copy(URI, 8, MaxInt);
+          p                 := Pos('/', Path);
           If p > 0 Then
             Path := Copy(Path, p + 1, MaxInt);
           Path   := TNetEncoding.URL.Decode(StringReplace(Path, '+', '%2B', [rfReplaceAll]));
@@ -422,7 +514,10 @@ Implementation
             Delete(Path, 1, 1);
           Path := StringReplace(Path, '/', '\', [rfReplaceAll]);
           If DirectoryExists(Path) Then
-            fDirectory := Path;
+            If fProfile.Kind In [gsBash, gsZsh] Then
+              fDirectory := LogicalShellDirectory(Path, fDirectory)
+            Else
+              fDirectory := Path;
         End;
     End;
 
@@ -434,7 +529,14 @@ Implementation
         Begin
           Current := fPty.CurrentDirectory(fProfile.Kind = gsZsh);
           If (Current <> '') And DirectoryExists(Current) Then
-            fDirectory := Current;
+            If Not SameText(Current, fNativeDirectory) Then
+              Begin
+                If fProfile.Kind In [gsBash, gsZsh] Then
+                  fDirectory := LogicalShellDirectory(Current, fDirectory)
+                Else
+                  fDirectory     := Current;
+                fNativeDirectory := Current;
+              End;
         End;
       Result := fDirectory;
     End;
@@ -994,10 +1096,12 @@ Implementation
       Result := True;
     End;
 
-/// <summary>Serializuje odtwarzalny układ kart i podziałów do JSON v1.</summary>
-/// <returns>Opis bez pamięci procesów i historii terminala.</returns>
+/// <summary>Serializuje układ kart do JSON v1 albo JSON v2 z tekstem terminali.</summary>
+/// <param name="IncludeText">True zapisuje także tekst dostępnego przewijania i ekranu głównego.</param>
+/// <returns>Opis bez pamięci procesów, opcjonalnie z tekstem terminali.</returns>
+/// <exception cref="EArgumentException">Opis przekracza 64 MiB po zakodowaniu do UTF-8.</exception>
 
-  Function TTerminalController.SessionState : String;
+  Function TTerminalController.SessionState(IncludeText : Boolean) : String;
     Var
       Root, Item : TJSONObject;
       TabsArray  : TJSONArray;
@@ -1024,6 +1128,8 @@ Implementation
                 Result.AddPair('executable', Profile.Executable);
                 Result.AddPair('arguments', Profile.Arguments);
                 Result.AddPair('git-sdk-root', Profile.GitSdkRoot);
+                If IncludeText Then
+                  Result.AddPair('text', Node.Session.Buffer.SavedText);
               End
             Else
               Begin
@@ -1039,7 +1145,10 @@ Implementation
     Begin
       Root := TJSONObject.Create;
       Try
-        Root.AddPair('version', TJSONNumber.Create(1));
+        If IncludeText Then
+          Root.AddPair('version', TJSONNumber.Create(2))
+        Else
+          Root.AddPair('version', TJSONNumber.Create(1));
         Root.AddPair('active-tab', TJSONNumber.Create(fActiveIndex));
         TabsArray := TJSONArray.Create;
         Root.AddPair('tabs', TabsArray);
@@ -1053,13 +1162,15 @@ Implementation
             Item.AddPair('root', NodeValue(Tab.Root));
           End;
         Result := Root.ToJSON;
+        If TEncoding.UTF8.GetByteCount(Result) > 64 * 1024 * 1024 Then
+          Raise EArgumentException.Create('Session file exceeds 64 MiB');
       Finally
         Root.Free;
       End;
     End;
 
 /// <summary>Tworzy procesy z JSON przed transakcyjnym zastąpieniem kart.</summary>
-/// <param name="Value">Opis sesji JSON v1 o rozmiarze do 2 MiB; błędny opis nie zastępuje istniejących kart.</param>
+/// <param name="Value">Opis sesji JSON v1 lub v2 do 64 MiB w UTF-8; błędny opis nie zastępuje istniejących kart.</param>
 /// <exception cref="EArgumentException">JSON ma niewłaściwą wersję, błędne pola lub geometrię albo przekracza limity wielkości i liczby kart lub paneli.</exception>
 /// <remarks>Błędy tworzenia procesów ConPTY są przekazywane wywołującemu; dotychczasowe karty pozostają własnością kontrolera.</remarks>
 
@@ -1129,6 +1240,12 @@ Implementation
                 If Obj.GetValue('custom-background') <> Nil Then
                   Background := StrToInt(Field(Obj, 'custom-background'));
                 Session.SetCustomColors(Foreground, Background);
+                If Obj.GetValue('text') <> Nil Then
+                  Begin
+                    If Not(Obj.GetValue('text') Is TJSONString) Then
+                      Raise EArgumentException.Create('Invalid terminal text');
+                    Session.Buffer.RestoreScrollback(Field(Obj, 'text'));
+                  End;
                 If Session.Id = ActiveId Then
                   Active := Result;
               End
@@ -1144,15 +1261,15 @@ Implementation
         End;
 
     Begin
-      If Length(Value) > 2 * 1024 * 1024 Then
-        Raise EArgumentException.Create('Session file exceeds 2 MiB');
+      If TEncoding.UTF8.GetByteCount(Value) > 64 * 1024 * 1024 Then
+        Raise EArgumentException.Create('Session file exceeds 64 MiB');
       Root    := TJSONObject.ParseJSONValue(Value);
       NewTabs := TObjectList<TTerminalTab>.Create(True);
       Try
         If Not(Root Is TJSONObject) Then
           Raise EArgumentException.Create('Invalid session JSON');
         Obj := TJSONObject(Root);
-        If Field(Obj, 'version') <> '1' Then
+        If (Field(Obj, 'version') <> '1') And (Field(Obj, 'version') <> '2') Then
           Raise EArgumentException.Create('Unsupported session version');
         If Not(Obj.GetValue('tabs') Is TJSONArray) Then
           Raise EArgumentException.Create('Invalid tabs');
@@ -1192,7 +1309,7 @@ Implementation
     Var
       Temporary, Text : String;
     Begin
-      Text := SessionState;
+      Text := SessionState(True);
       ForceDirectories(ExtractFilePath(ExpandFileName(FileName)));
       Temporary := FileName + '.' + NewId + '.tmp';
       Try
@@ -1211,8 +1328,8 @@ Implementation
     Begin
       Stream := TFileStream.Create(FileName, fmOpenRead Or fmShareDenyWrite);
       Try
-        If Stream.Size > 2 * 1024 * 1024 Then
-          Raise EArgumentException.Create('Session file exceeds 2 MiB');
+        If Stream.Size > 64 * 1024 * 1024 Then
+          Raise EArgumentException.Create('Session file exceeds 64 MiB');
         Text := TStreamReader.Create(Stream, TEncoding.UTF8, True);
         Try
           RestoreState(Text.ReadToEnd);

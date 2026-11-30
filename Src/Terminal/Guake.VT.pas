@@ -314,55 +314,62 @@ Interface
         /// <param name="Rows">Liczba widocznych wierszy terminala, dodatnia.</param>
         /// <param name="HistoryLimit">Maksymalna liczba wierszy historii; wartość ujemna oznacza brak ograniczenia.</param>
         /// <exception cref="EArgumentOutOfRangeException">Liczba kolumn lub wierszy nie mieści się w zakresie 1–32767.</exception>
-        Constructor Create         (Columns, Rows : Integer; HistoryLimit : Integer = 1000);
+        Constructor Create           (Columns, Rows : Integer; HistoryLimit : Integer = 1000);
         /// <summary>Zwalnia kolekcję historii i stan modelu terminala.</summary>
         Destructor  Destroy; Override;
         /// <summary>Dekoduje fragmenty UTF-8 z zachowaniem stanu dekodera i VT.</summary>
         /// <param name="Bytes">Bajty strumienia; pusta tablica nie dostarcza nowych danych.</param>
-        Procedure   Feed           (Const Bytes : TBytes);
+        Procedure   Feed             (Const Bytes : TBytes);
         /// <summary>Koduje Unicode do UTF-8 i przekazuje do wspólnego parsera.</summary>
         /// <param name="Text">Tekst Unicode przetwarzany przez operację; pusty ciąg nie zawiera znaków do przetworzenia.</param>
-        Procedure   FeedText       (Const Text : String);
+        Procedure   FeedText         (Const Text : String);
         /// <summary>Zmienia geometrię terminala w kolumnach i wierszach.</summary>
         /// <param name="Columns">Liczba kolumn terminala, dodatnia; nie obejmuje historii.</param>
         /// <param name="Rows">Liczba widocznych wierszy terminala, dodatnia.</param>
         /// <exception cref="EArgumentOutOfRangeException">Liczba kolumn lub wierszy nie mieści się w zakresie 1–32767.</exception>
-        Procedure   Resize         (Columns, Rows : Integer);
+        Procedure   Resize           (Columns, Rows : Integer);
         /// <summary>Wykonuje twardy reset modelu, usuwając ekran, historię i stan parsera.</summary>
         Procedure   Reset;
         /// <summary>Zmienia limit i usuwa nadmiarowe najstarsze wiersze.</summary>
         /// <param name="Value">Maksymalna liczba fizycznych wierszy historii; liczba ujemna oznacza brak limitu.</param>
         /// <remarks>Ujemny <paramref name="Value"/> wyłącza ograniczenie; zero zachowuje wyłącznie widoczny ekran.</remarks>
-        Procedure   SetHistoryLimit(Value : Integer);
+        Procedure   SetHistoryLimit  (Value : Integer);
         /// <summary>Odbiera i opróżnia kolejkę odpowiedzi terminala.</summary>
         /// <returns>Odpowiedzi albo pusty ciąg; odczyt ich nie powtarza.</returns>
         /// <seealso cref="Feed"/>
-        Function    TakeResponses                                                        : String;
+        Function    TakeResponses                                                          : String;
         /// <summary>Udostępnia fizyczny wiersz bez kopiowania tablicy.</summary>
         /// <param name="Index">Indeks fizycznego wiersza historii i ekranu liczony od zera; poza zakresem zwracane jest nil.</param>
         /// <returns>Pożyczona tablica albo nil poza zakresem; nie modyfikować.</returns>
         /// <remarks>Nie modyfikować zwróconej tablicy. Przed zachowaniem migawki należy ją skopiować, ponieważ następne przetwarzanie może zmienić jej zawartość.</remarks>
-        Function    LineCells      (Index : Integer)                                     : TTerminalLine;
+        Function    LineCells        (Index : Integer)                                     : TTerminalLine;
         /// <summary>Odczytuje fizyczny wiersz bez końcowych pustych komórek.</summary>
         /// <param name="Index">Indeks fizycznego wiersza historii i ekranu liczony od zera; poza zakresem zwracany jest pusty ciąg.</param>
         /// <returns>Tekst bez kontynuacji i wypełnienia zawinięcia.</returns>
-        Function    LineText       (Index : Integer)                                     : String;
+        Function    LineText         (Index : Integer)                                     : String;
         /// <summary>Łączy zawinięte wiersze i wyznacza indeks UTF-16 komórki.</summary>
         /// <param name="Column">Kolumna liczona od zera.</param>
         /// <param name="Row">Wiersz obejmujący historię liczona od zera.</param>
         /// <param name="CharacterIndex">Indeks UTF-16 znaku w logicznym wierszu; parametr wynikowy wskazuje klikniętą komórkę.</param>
         /// <returns>Wiersz albo pusty ciąg przy błędnym zakresie lub ponad 65536 jednostek UTF-16.</returns>
-        Function    LogicalLineText(Column, Row : Integer; Out CharacterIndex : Integer) : String;
+        Function    LogicalLineText  (Column, Row : Integer; Out CharacterIndex : Integer) : String;
         /// <summary>Odczytuje historię i ekran z logicznymi granicami wierszy.</summary>
         /// <returns>Unicode bez końcowych pustych wierszy.</returns>
-        Function    Text                                                                 : String;
+        Function    Text                                                                   : String;
+        /// <summary>Zapisuje tekst ekranu głównego i dostępnej historii z zachowaniem logicznych zawinięć.</summary>
+        /// <returns>Tekst Unicode bez atrybutów i końcowych pustych wierszy; ekran alternatywny nie zastępuje historii głównej.</returns>
+        Function    SavedText                                                              : String;
+        /// <summary>Odtwarza zapisany tekst jako historię przed świeżym ekranem procesu.</summary>
+        /// <param name="Value">Tekst Unicode; kontrolki poza tabulatorem i końcami wierszy są pomijane, nie są wykonywane jako VT.</param>
+        /// <remarks>Uwzględnia aktualną szerokość i limit przewijania; nie odtwarza kolorów ani stanu procesu.</remarks>
+        Procedure   RestoreScrollback(Const Value : String);
         /// <summary>Odczytuje domknięty zakres komórek bez kontynuacji szerokich znaków.</summary>
         /// <param name="StartX">Początkowa kolumna zaznaczenia liczona od zera.</param>
         /// <param name="StartY">Początkowy fizyczny wiersz zaznaczenia liczony od zera, wraz z historią.</param>
         /// <param name="EndX">Końcowa kolumna zaznaczenia liczona od zera; granica należy do zakresu.</param>
         /// <param name="EndY">Końcowy fizyczny wiersz zaznaczenia liczony od zera; granica należy do zakresu.</param>
         /// <returns>Tekst z końcami linii tylko między niepołączonymi wierszami.</returns>
-        Function    RangeText      (StartX, StartY, EndX, EndY : Integer)                : String;
+        Function    RangeText        (StartX, StartY, EndX, EndY : Integer)                : String;
         /// <summary>Komórka ekranu lub historii pod wskazanymi współrzędnymi.</summary>
         /// <value>Kopia komórki; współrzędne są liczone od zera.</value>
         /// <param name="x">Pozioma współrzędna w pikselach układu kontrolki.</param>
@@ -2463,6 +2470,78 @@ Implementation
     Begin
       Result := RangeText(0, 0, fColumns - 1, TotalLines - 1);
       Result := TrimRight(Result);
+    End;
+
+/// <summary>Zapisuje tekst historii i ekranu głównego, bez wykonywalnych sekwencji terminala.</summary>
+/// <returns>Logiczne wiersze Unicode, bez końcowych pustych wierszy.</returns>
+
+  Function TTerminalBuffer.SavedText : String;
+    Var
+      Builder : TStringBuilder;
+      Screen  : TTerminalScreen;
+      Line    : TTerminalLine;
+      Part    : String;
+      i, x    : Integer;
+      Wrapped : Boolean;
+    Begin
+      If fAlternate Then
+        Screen := fPrimary
+      Else
+        Screen := fScreen;
+      Builder  := TStringBuilder.Create;
+      Try
+        Wrapped := True;
+        For i   := 0 To fHistory.Count + Length(Screen) - 1 Do
+          Begin
+            If i < fHistory.Count Then
+              Line := fHistory[i]
+            Else
+              Line := Screen[i - fHistory.Count];
+            If Not Wrapped Then
+              Builder.Append(#13#10);
+            Part  := '';
+            For x := 0 To High(Line) Do
+              If Not Line[x].Continuation And Not Line[x].WrapPadding Then
+                Part := Part + Line[x].Text;
+            Wrapped  := (Length(Line) > 0) And Line[High(Line)].SoftWrapped;
+            If Not Wrapped Then
+              Part := TrimRight(Part);
+            Builder.Append(Part);
+          End;
+        Result := TrimRight(Builder.ToString);
+      Finally
+        Builder.Free;
+      End;
+    End;
+
+/// <summary>Odtwarza tekst jako bezpieczną historię, pozostawiając świeży ekran procesu.</summary>
+/// <param name="Value">Tekst migawki; ESC i kontrolki C0/C1 poza TAB oraz końcami wierszy nie trafiają do parsera.</param>
+/// <remarks>Zapisany tekst nie uruchamia poleceń i nie przywraca odpowiedzi urządzenia ani trybów VT.</remarks>
+
+  Procedure TTerminalBuffer.RestoreScrollback(Const Value : String);
+    Var
+      Temporary : TTerminalBuffer;
+      Builder   : TStringBuilder;
+      Ch        : Char;
+    Begin
+      fHistory.Clear;
+      Inc(fRevision);
+      If (Value = '') Or (fHistoryLimit = 0) Then
+        Exit;
+      Temporary := TTerminalBuffer.Create(fColumns, 1, fHistoryLimit);
+      Builder   := TStringBuilder.Create;
+      Try
+        For Ch In Value Do
+          If Ch = #10 Then
+            Builder.Append(#13#10)
+          Else If (Ch = #9) Or ((Ord(Ch) >= 32) And Not(Ord(Ch) In [127..159])) Then
+            Builder.Append(Ch);
+        Temporary.FeedText(Builder.ToString + #13#10);
+        fHistory.AddRange(Temporary.fHistory);
+      Finally
+        Builder.Free;
+        Temporary.Free;
+      End;
     End;
 
   Function TTerminalBuffer.TakeResponses : String;

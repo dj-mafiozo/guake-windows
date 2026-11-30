@@ -460,6 +460,9 @@ Interface
         /// <summary>Wyznacza ścieżkę zapisu sesji użytkownika.</summary>
         /// <returns>Pełna ścieżka pliku sesji.</returns>
         Function  SessionFileName      : String;
+        /// <summary>Wyznacza lekki znacznik układu i rewizji tekstu do automatycznego zapisu sesji.</summary>
+        /// <returns>Opis układu i rewizji buforów, bez serializacji pełnej historii; pusty ciąg bez kontrolera.</returns>
+        Function  SessionSaveState     : String;
         /// <summary>Stosuje preferencje do okna, widoków i integracji systemowych.</summary>
         /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure SettingsChanged(Sender : TObject);
@@ -1801,7 +1804,7 @@ Implementation
           Begin
             Try
               fController.LoadSession(SessionFileName);
-              fLastSavedState := fController.SessionState;
+              fLastSavedState := SessionSaveState;
             Except
               On E : Exception Do
                 Begin
@@ -2037,7 +2040,7 @@ Implementation
       If fController = Nil Then
         Exit;
       fController.SaveSession(SessionFileName);
-      fLastSavedState       := fController.SessionState;
+      fLastSavedState       := SessionSaveState;
       fSessionSaveBlocked   := False;
       sessionTimer.Enabled  := True;
       miRestoreTabs.Enabled := True;
@@ -2049,7 +2052,7 @@ Implementation
         Exit;
       Try
         fController.LoadSession(SessionFileName);
-        fLastSavedState      := fController.SessionState;
+        fLastSavedState      := SessionSaveState;
         fSessionSaveBlocked  := False;
         sessionTimer.Enabled := True;
         If fSettings.General.RestoreTabsNotify Then
@@ -2064,13 +2067,39 @@ Implementation
       End;
     End;
 
+/// <summary>Porównuje układ i rewizje buforów bez ponownego składania dużej migawki tekstowej co sekundę.</summary>
+/// <returns>Znacznik stanu porównywany przez autosave; pusty ciąg bez aktywnego kontrolera.</returns>
+
+  Function TfrmMain.SessionSaveState : String;
+    Var
+      Session : TTerminalSession;
+      Builder : TStringBuilder;
+    Begin
+      Result := '';
+      If fController = Nil Then
+        Exit;
+      Builder := TStringBuilder.Create(fController.SessionState);
+      Try
+        For Session In fController.Sessions Do
+          Begin
+            Builder.Append('|');
+            Builder.Append(Session.Id);
+            Builder.Append(':');
+            Builder.Append(IntToStr(Session.Buffer.Revision));
+          End;
+        Result := Builder.ToString;
+      Finally
+        Builder.Free;
+      End;
+    End;
+
   Procedure TfrmMain.SessionSaveTick(Sender : TObject);
     Var
       State : String;
     Begin
       If (fController = Nil) Or fSessionSaveBlocked Or Not fSettings.General.SaveTabsWhenChanged Then
         Exit;
-      State := fController.SessionState;
+      State := SessionSaveState;
       If State = fLastSavedState Then
         Exit;
       Try
