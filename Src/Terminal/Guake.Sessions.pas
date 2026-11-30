@@ -1,8 +1,6 @@
 ﻿{$StackFrames On}
-/// <summary>Owns terminal processes and the tab/split layout independently of the VCL view.</summary>
+/// <summary>Zarządza procesami powłok, kartami, drzewem podziałów i odtwarzalnym zapisem sesji.</summary>
 Unit Guake.Sessions;
-
-/// <summary>Owns terminal processes, VT models and the tab/split tree independently of VCL.</summary>
 
 Interface
 
@@ -11,141 +9,311 @@ Interface
     Guake.ConPTY, Guake.VT, Guake.Shells, Guake.Settings;
 
   Type
-    /// <summary>A session owns one ConPTY process and one UI-thread VT model.</summary>
+    /// <summary>Zakres zmiany kolorów: wszystkie sesje, aktywna karta albo aktywny terminal.</summary>
     TTerminalColorScope = (tcsAll, tcsTab, tcsTerminal);
+
+/// <summary>Właściciel procesu ConPTY i modelu VT pojedynczego panelu.</summary>
+/// <remarks>Ustawienia są pożyczone; sesja kończy proces i zwalnia bufor podczas niszczenia.</remarks>
+/// <threadsafety static="false" instance="false"/>
+/// <permission cref="System.Classes.MainThreadID">Obiekt jest używany przez główny wątek VCL; nie udostępnia własnej synchronizacji zmian stanu.</permission>
 
     TTerminalSession = Class
       Private
+        /// <summary>Indywidualny kolor tekstu sesji; -1 przywraca paletę.</summary>
         fCustomForeground : Integer;
+        /// <summary>Indywidualny kolor tła sesji; -1 przywraca paletę.</summary>
         fCustomBackground : Integer;
+        /// <summary>Ostatni zużyty numer dzwonka terminala.</summary>
         fLastBell         : UInt64;
+        /// <summary>Stały identyfikator sesji lub karty używany przy odtwarzaniu.</summary>
         fId               : String;
+        /// <summary>Bieżąca lub ostatnia poprawna lokalizacja robocza sesji.</summary>
         fDirectory        : String;
+        /// <summary>Nazwa własna sesji nadana przez użytkownika.</summary>
         fName             : String;
+        /// <summary>Kopia programu, argumentów i rodzaju powłoki sesji.</summary>
         fProfile          : TShellProfile;
+        /// <summary>Własna sesja procesowa ConPTY tego panelu.</summary>
         fPty              : TConPtySession;
+        /// <summary>Model VT należący do sesji.</summary>
         fBuffer           : TTerminalBuffer;
+        /// <summary>Zapamiętany kod zakończenia procesu powłoki.</summary>
         fExitCode         : Cardinal;
+        /// <summary>Informacja o zaobserwowanym zakończeniu powłoki.</summary>
         fExited           : Boolean;
+        /// <summary>Ostatni błąd procesu już udostępniony interfejsowi.</summary>
         fReportedError    : String;
+        /// <summary>Pożyczony obiekt preferencji współdzielony z aplikacją.</summary>
         fSettings         : TGuakeSettings;
+        /// <summary>Tytuł odczytany z konfiguracji projektu .guake.yml.</summary>
         fProjectTitle     : String;
+        /// <summary>Katalog ostatniego odczytu konfiguracji projektu.</summary>
         fProjectDirectory : String;
+        /// <summary>Termin ponownego sprawdzenia tytułu projektu w milisekundach.</summary>
         fProjectNextCheck : UInt64;
+        /// <summary>Wyznacza tytuł z nazwy własnej, VT i konfiguracji projektu.</summary>
+        /// <returns>Nazwa prezentowana w karcie.</returns>
         Function GetTitle : String;
       Public
-        /// <summary>Sets default-cell overrides; -1 restores the configured palette for that channel.</summary>
+        /// <summary>Ustawia indywidualne kolory sesji i unieważnia jej widok.</summary>
+        /// <param name="Foreground">Kolor tekstu sesji; wartość domyślna przywraca wybór z palety.</param>
+        /// <param name="Background">Kolor RGB domyślnego tła sesji; -1 przywraca tło ustawione w preferencjach.</param>
+        /// <exception cref="EArgumentOutOfRangeException">Kolor nie jest RGB z zakresu 0–$FFFFFF ani wartością -1.</exception>
         Procedure SetCustomColors(Foreground, Background : Integer);
+        /// <summary>Indywidualny kolor tekstu sesji; -1 przywraca paletę.</summary>
+        /// <value>RGB z zakresu 0–$FFFFFF albo -1 dla palety z preferencji.</value>
         Property CustomForeground : Integer Read fCustomForeground;
+        /// <summary>Indywidualny kolor tła sesji; -1 przywraca paletę.</summary>
+        /// <value>RGB z zakresu 0–$FFFFFF albo -1 dla tła z preferencji.</value>
         Property CustomBackground : Integer Read fCustomBackground;
-        Function TakeBell : Boolean;
-        /// <summary>Initializes this service and acquires the resources whose lifetime it owns.</summary>
-        Constructor Create(Const Profile : TShellProfile; Const Directory : String; Settings : TGuakeSettings);
-        /// <summary>Releases owned resources; borrowed settings and view references are not freed.</summary>
+        /// <summary>Odbiera i zużywa zgłoszenie nowego dzwonka.</summary>
+        /// <returns>True, jeżeli od poprzedniego odczytu pojawił się dzwonek.</returns>
+        Function    TakeBell : Boolean;
+        /// <summary>Uruchamia własny proces ConPTY i tworzy model VT dla pojedynczego panelu.</summary>
+        /// <param name="Profile">Profil powłoki kopiowany do sesji wraz z programem i argumentami.</param>
+        /// <param name="Directory">Katalog roboczy operacji; pusty ciąg uruchamia domyślny wybór lokalizacji.</param>
+        /// <param name="Settings">Pożyczone ustawienia używane przez obiekt; muszą żyć co najmniej tak długo jak jego powiązanie.</param>
+        Constructor Create  (Const Profile : TShellProfile; Const Directory : String; Settings : TGuakeSettings);
+        /// <summary>Zamyka proces ConPTY i zwalnia własny model terminala.</summary>
         Destructor  Destroy; Override;
-        /// <summary>Moves queued bytes into the model and answers terminal device queries on the calling UI thread.</summary>
-        Function  Poll : Boolean;
-        Procedure Resize(Columns, Rows : Integer);
-        /// <summary>Encodes Unicode input as UTF-8 and queues it for the pseudoconsole writer.</summary>
-        Procedure SendText(Const Value : String);
+        /// <summary>Odbiera dane sesji i przetwarza odpowiedzi oraz stan modelu.</summary>
+        /// <returns>True po zmianie wymagającej odświeżenia.</returns>
+        Function    Poll     : Boolean;
+        /// <summary>Zmienia geometrię terminala w kolumnach i wierszach.</summary>
+        /// <param name="Columns">Liczba kolumn terminala, dodatnia; nie obejmuje historii.</param>
+        /// <param name="Rows">Liczba widocznych wierszy terminala, dodatnia.</param>
+        Procedure   Resize  (Columns, Rows : Integer);
+        /// <summary>Koduje tekst do UTF-8 i kolejkuje go do ConPTY.</summary>
+        /// <param name="Value">Tekst wejścia kodowany do UTF-8; pusty ciąg nie dodaje danych.</param>
+        Procedure   SendText(Const Value : String);
+        /// <summary>Stały identyfikator sesji lub karty używany przy odtwarzaniu.</summary>
+        /// <value>Stały identyfikator sesji używany także w zapisie i przywracaniu układu.</value>
         Property Id : String Read fId;
-        /// <summary>Refreshes the live shell directory before session serialization and tab inheritance.</summary>
+        /// <summary>Odświeża katalog powłoki przed serializacją lub dziedziczeniem.</summary>
+        /// <returns>Bieżąca albo ostatnia poprawna lokalizacja.</returns>
         Function GetDirectory : String;
+        /// <summary>Bieżąca lub ostatnia poprawna lokalizacja robocza sesji.</summary>
+        /// <value>Bieżący katalog powłoki albo ostatnia poprawnie odczytana ścieżka.</value>
         Property Directory     : String Read GetDirectory;
+        /// <summary>Kopia programu, argumentów i rodzaju powłoki sesji.</summary>
+        /// <value>Kopia profilu zawierająca rodzaj powłoki, program i argumenty.</value>
         Property Profile       : TShellProfile Read fProfile;
+        /// <summary>Bieżący tytuł okna zgłoszony przez OSC.</summary>
+        /// <value>Tytuł wyznaczony z nazwy własnej, tytułu VT, projektu lub katalogu zgodnie z preferencjami.</value>
         Property Title         : String Read GetTitle;
+        /// <summary>Własny tytuł sesji ustawiony przez użytkownika.</summary>
+        /// <value>Pusty ciąg pozwala wyznaczyć tytuł z procesu lub katalogu.</value>
         Property CustomTitle   : String Read fName Write fName;
+        /// <summary>Model VT należący do sesji terminala.</summary>
+        /// <value>Pożyczony obiekt; jego odczyt i modyfikacje wymagają wątku obsługującego model.</value>
         Property Buffer        : TTerminalBuffer Read fBuffer;
+        /// <summary>Informacja o zaobserwowanym zakończeniu powłoki.</summary>
+        /// <value>True po wykryciu zakończenia procesu i opróżnieniu jego wyjścia.</value>
         Property Exited        : Boolean Read fExited;
+        /// <summary>Zapamiętany kod zakończenia procesu powłoki.</summary>
+        /// <value>Kod zakończenia procesu zapisany po ustawieniu Exited.</value>
         Property ExitCode      : Cardinal Read fExitCode;
+        /// <summary>Ostatni błąd procesu już udostępniony interfejsowi.</summary>
+        /// <value>Opis błędu pompy zgłoszony przez sesję; pusty ciąg oznacza brak błędu.</value>
         Property ReportedError : String Read fReportedError;
     End;
 
+/// <summary>Rodzaj węzła: terminal lub podział poziomy albo pionowy.</summary>
+
     TTerminalNodeKind = (tnTerminal, tnHorizontal, tnVertical);
-/// <summary>A split owns its children; a leaf owns its terminal session.</summary>
+
+/// <summary>Liść sesji albo węzeł podziału terminali.</summary>
+/// <remarks>Węzeł jest właścicielem dzieci; liść jest właścicielem sesji. Parent nie przenosi własności.</remarks>
 
     TTerminalNode = Class
       Public
+        /// <summary>Rodzaj węzła określający liść albo orientację podziału.</summary>
         Kind    : TTerminalNodeKind;
+        /// <summary>Sesja należąca do liścia drzewa.</summary>
+        /// <value>Węzeł zwalnia sesję podczas niszczenia; dla podziału jest nil.</value>
         Session : TTerminalSession;
+        /// <summary>Pierwsze dziecko podziału, należące do węzła.</summary>
         First   : TTerminalNode;
+        /// <summary>Drugie dziecko podziału, należące do węzła.</summary>
         Second  : TTerminalNode;
+        /// <summary>Pożyczony rodzic w drzewie podziałów; nil oznacza korzeń.</summary>
         Parent  : TTerminalNode;
+        /// <summary>Procent rozmiaru przeznaczony na pierwsze dziecko podziału.</summary>
         Ratio   : Integer;
-        /// <summary>Initializes this service and acquires the resources whose lifetime it owns.</summary>
-        Constructor Create(Session : TTerminalSession);
-        /// <summary>Releases owned resources; borrowed settings and view references are not freed.</summary>
-        Destructor Destroy; Override;
-        Function   FirstLeaf : TTerminalNode;
-        Procedure  Collect(List : TList<TTerminalSession>);
+        /// <summary>Tworzy liść drzewa przejmujący sesję na własność.</summary>
+        /// <param name="Session">Sesja przejmowana na własność liścia drzewa; nil jest używane przy tworzeniu pustego węzła.</param>
+        Constructor Create (Session : TTerminalSession);
+        /// <summary>Zwalnia własne dzieci podziału i sesję liścia.</summary>
+        Destructor  Destroy; Override;
+        /// <summary>Wyszukuje pierwszy terminal w poddrzewie.</summary>
+        /// <returns>Pierwszy liść w kolejności prezentacji.</returns>
+        Function    FirstLeaf : TTerminalNode;
+        /// <summary>Dopisuje sesje liści do listy bez przejmowania ich własności.</summary>
+        /// <param name="List">Lista docelowa pożyczonych referencji do sesji; istniejące elementy nie są przejmowane.</param>
+        Procedure   Collect(List : TList<TTerminalSession>);
     End;
+
+/// <summary>Karta z własnym drzewem podziałów i aktywnym liściem.</summary>
+/// <remarks>Jest właścicielem korzenia; aktywny liść jest pożyczoną referencją do jego potomka.</remarks>
 
     TTerminalTab = Class
       Public
+        /// <summary>Znacznik nieprzeczytanej aktywności karty.</summary>
         HasActivity         : Boolean;
+        /// <summary>Termin ignorowania aktywności sesji w milisekundach GetTickCount64.</summary>
         ActivityIgnoreUntil : UInt64;
+        /// <summary>Stały identyfikator sesji lub karty używany przy odtwarzaniu.</summary>
         Id                  : String;
+        /// <summary>Nazwa własna karty, polecenia lub definicji ustawienia.</summary>
         Name                : String;
+        /// <summary>Korzeń drzewa podziałów należący do karty.</summary>
         Root                : TTerminalNode;
+        /// <summary>Aktywny liść drzewa podziałów bieżącej karty.</summary>
         Active              : TTerminalNode;
-        /// <summary>Releases owned resources; borrowed settings and view references are not freed.</summary>
+        /// <summary>Zwalnia korzeń drzewa wraz z należącymi do niego terminalami.</summary>
         Destructor Destroy; Override;
+        /// <summary>Wyznacza etykietę karty z nazwy własnej i aktywnej sesji.</summary>
+        /// <returns>Nazwa na pasku kart.</returns>
         Function   Title : String;
     End;
-/// <summary>Creates processes before mutating the layout so failed starts preserve existing tabs.</summary>
+
+/// <summary>Właściciel kart, podziałów i procesów terminalowych.</summary>
+/// <remarks>Tworzy procesy przed transakcyjną zmianą układu; zdarzenia zmian wywołuje w wątku interfejsu.</remarks>
+/// <threadsafety static="false" instance="false"/>
+/// <permission cref="System.Classes.MainThreadID">Obiekt jest używany przez główny wątek VCL; nie udostępnia własnej synchronizacji zmian stanu.</permission>
 
     TTerminalController = Class
       Private
+        /// <summary>Własna lista kart i należących do nich drzew sesji.</summary>
         fTabs        : TObjectList<TTerminalTab>;
+        /// <summary>Pożyczony obiekt preferencji współdzielony z aplikacją.</summary>
         fSettings    : TGuakeSettings;
+        /// <summary>Indeks aktywnej karty; -1 oznacza brak wyboru.</summary>
         fActiveIndex : Integer;
+        /// <summary>Pożyczony odbiorca zmiany kart lub układu sesji.</summary>
         fOnChanged   : TNotifyEvent;
+        /// <summary>Odczytuje aktywną kartę z kontrolą indeksu.</summary>
+        /// <returns>Karta albo nil bez poprawnego wyboru.</returns>
         Function  GetActiveTab                               : TTerminalTab;
+        /// <summary>Odczytuje aktywny liść bieżącej karty.</summary>
+        /// <returns>Sesja albo nil bez aktywnej karty.</returns>
         Function  GetActiveSession                           : TTerminalSession;
+        /// <summary>Odczytuje liczbę kart kontrolera.</summary>
+        /// <returns>Liczba zarządzanych kart.</returns>
         Function  GetCount                                   : Integer;
+        /// <summary>Udostępnia kartę wskazaną indeksem.</summary>
+        /// <param name="Index">Indeks elementu liczony od zera; musi wskazywać istniejącą pozycję kolekcji.</param>
+        /// <returns>Pożyczony obiekt karty należący do kontrolera.</returns>
         Function  GetTab       (Index : Integer)             : TTerminalTab;
+        /// <summary>Zmienia aktywną kartę i powiadamia interfejs.</summary>
+        /// <param name="Index">Indeks elementu liczony od zera; musi wskazywać istniejącą pozycję kolekcji.</param>
         Procedure ActivateTab  (Index : Integer);
+        /// <summary>Wyznacza sesje objęte zakresem operacji kolorów.</summary>
+        /// <param name="Scope">Zakres działania lub izolacji instancji zależny od wywoływanej operacji.</param>
+        /// <returns>Tablica pożyczonych referencji do sesji.</returns>
         Function  ColorSessions(Scope : TTerminalColorScope) : TArray<TTerminalSession>;
+        /// <summary>Powiadamia odbiorcę o zmianie kontrolera.</summary>
         Procedure Changed;
       Public
-        /// <summary>Initializes this service and acquires the resources whose lifetime it owns.</summary>
-        Constructor Create(Settings : TGuakeSettings);
-        /// <summary>Releases owned resources; borrowed settings and view references are not freed.</summary>
-        Destructor Destroy; Override;
-        Function   DefaultProfile : TShellProfile;
-        /// <summary>Starts a shell before adding its tab, preserving the existing layout on startup failure.</summary>
-        /// <summary>Changes the selected channel for all panes of the active tab or a narrower scope.</summary>
-        Procedure SetColor   (Foreground : Boolean; Color : Integer; Scope : TTerminalColorScope = tcsTab);
-        Procedure ResetColors(Scope : TTerminalColorScope = tcsAll);
-        Function  NewTab     (Const Directory : String = ''; Const Shell : String = '') : TTerminalTab;
-        Procedure SelectTab  (Index : Integer);
-        /// <summary>Removes a tab and destroys its owned terminal process trees.</summary>
-        Procedure CloseTab(Index : Integer);
-        Procedure MoveTab (FromIndex, ToIndex : Integer);
-        /// <summary>Starts a terminal and replaces the active leaf with a horizontal or vertical split.</summary>
-        Procedure   Split(Vertical : Boolean; Const Directory : String = '');
-        /// <summary>Removes the active leaf and collapses its split parent while preserving its sibling.</summary>
-        Procedure CloseTerminal;
-        Procedure FocusSession(Session : TTerminalSession);
-        /// <summary>Focuses the nearest pane in a cardinal direction using split geometry.</summary>
-        Function FocusDirection(DX, DY : Integer) : Boolean;
-        /// <summary>Moves the nearest split boundary on the requested axis by five percent.</summary>
-        Function MoveSplit(DX, DY : Integer) : Boolean;
-        /// <summary>Enumerates terminal leaves across all tabs in display order.</summary>
-        Function    Sessions : TArray<TTerminalSession>;
-        /// <summary>Processes queued terminal output on the calling thread and updates session state.</summary>
-        Function    Poll : Boolean;
-        /// <summary>Serializes layout, active panes, profiles and working directories without terminal output or running commands.</summary>
-        Function SessionState : String;
-        /// <summary>Restores into a separate owned tree; any failure leaves existing sessions intact.</summary>
-        Procedure RestoreState(Const Value : String);
-        Procedure SaveSession (Const FileName : String);
-        Procedure LoadSession (Const FileName : String);
+        /// <summary>Tworzy pustą kolekcję kart i zapamiętuje pożyczone ustawienia.</summary>
+        /// <param name="Settings">Pożyczone ustawienia używane przez obiekt; muszą żyć co najmniej tak długo jak jego powiązanie.</param>
+        /// <exception cref="EArgumentNilException">Ustawienia są nil.</exception>
+        Constructor Create        (Settings : TGuakeSettings);
+        /// <summary>Zwalnia wszystkie karty, drzewa podziałów i ich procesy terminalowe.</summary>
+        Destructor  Destroy; Override;
+        /// <summary>Rozpoznaje domyślną powłokę i argumenty logowania.</summary>
+        /// <returns>Profil gotowy do uruchomienia.</returns>
+        Function    DefaultProfile                                                           : TShellProfile;
+        /// <summary>Zmienia kanał koloru w wybranym zakresie kart lub paneli.</summary>
+        /// <param name="Foreground">True wybiera kanał tekstu; False kanał tła.</param>
+        /// <param name="Color">Kolor RGB kanału domyślnego; -1 usuwa nadpisanie sesji.</param>
+        /// <param name="Scope">Zakres działania lub izolacji instancji zależny od wywoływanej operacji.</param>
+        /// <exception cref="EArgumentOutOfRangeException">Kolor nie jest RGB z zakresu 0–$FFFFFF ani wartością -1.</exception>
+        Procedure   SetColor      (Foreground : Boolean; Color : Integer; Scope : TTerminalColorScope = tcsTab);
+        /// <summary>Przywraca domyślne kolory wskazanego zakresu sesji.</summary>
+        /// <param name="Scope">Zakres działania lub izolacji instancji zależny od wywoływanej operacji.</param>
+        Procedure   ResetColors   (Scope : TTerminalColorScope = tcsAll);
+        /// <summary>Uruchamia powłokę przed dodaniem karty, zachowując istniejący układ po błędzie.</summary>
+        /// <param name="Directory">Katalog roboczy operacji; pusty ciąg uruchamia domyślny wybór lokalizacji.</param>
+        /// <param name="Shell">Powłoka używana do cytowania albo jej nazwa; pusty tekst wybiera profil domyślny.</param>
+        /// <returns>Nowa karta należąca do kontrolera.</returns>
+        /// <remarks>Błędy tworzenia procesów ConPTY są przekazywane wywołującemu; dotychczasowe karty pozostają własnością kontrolera.</remarks>
+        Function    NewTab        (Const Directory : String = ''; Const Shell : String = '') : TTerminalTab;
+        /// <summary>Aktywuje kartę wskazaną indeksem.</summary>
+        /// <param name="Index">Indeks elementu liczony od zera; musi wskazywać istniejącą pozycję kolekcji.</param>
+        /// <exception cref="EArgumentOutOfRangeException">Indeks nie wskazuje istniejącej karty.</exception>
+        Procedure   SelectTab     (Index : Integer);
+        /// <summary>Usuwa kartę i kończy procesy jej sesji.</summary>
+        /// <param name="Index">Indeks elementu liczony od zera; musi wskazywać istniejącą pozycję kolekcji.</param>
+        /// <exception cref="EArgumentOutOfRangeException">Indeks nie wskazuje istniejącej karty.</exception>
+        Procedure   CloseTab      (Index : Integer);
+        /// <summary>Przenosi kartę między indeksami bez zmiany jej stałego identyfikatora.</summary>
+        /// <param name="FromIndex">Indeks przenoszonej karty liczony od zera.</param>
+        /// <param name="ToIndex">Docelowy indeks karty liczony od zera.</param>
+        /// <exception cref="EArgumentOutOfRangeException">Indeks źródłowy lub docelowy nie wskazuje istniejącej karty.</exception>
+        Procedure   MoveTab       (FromIndex, ToIndex : Integer);
+        /// <summary>Dzieli aktywny panel i uruchamia sesję we wskazanym katalogu.</summary>
+        /// <param name="Vertical">True wybiera podział pionowy; False poziomy.</param>
+        /// <param name="Directory">Katalog roboczy operacji; pusty ciąg uruchamia domyślny wybór lokalizacji.</param>
+        /// <remarks>Błędy tworzenia procesów ConPTY są przekazywane wywołującemu; dotychczasowe karty pozostają własnością kontrolera.</remarks>
+        Procedure   Split         (Vertical : Boolean; Const Directory : String = '');
+        /// <summary>Zamyka aktywny liść i scala pozostałe drzewo.</summary>
+        Procedure   CloseTerminal;
+        /// <summary>Wybiera sesję jako aktywny liść karty.</summary>
+        /// <param name="Session">Pożyczona sesja; jej proces i model nie stają się własnością widoku.</param>
+        Procedure   FocusSession  (Session : TTerminalSession);
+        /// <summary>Wybiera najbliższy panel w kierunku według geometrii drzewa.</summary>
+        /// <param name="DX">Składowa kierunku poziomego: ujemna w lewo, dodatnia w prawo, zero bez ruchu poziomego.</param>
+        /// <param name="DY">Składowa kierunku pionowego: ujemna w górę, dodatnia w dół, zero bez ruchu pionowego.</param>
+        /// <returns>True po znalezieniu i aktywowaniu panelu.</returns>
+        Function    FocusDirection(DX, DY : Integer)                                         : Boolean;
+        /// <summary>Przesuwa granicę podziału względem aktywnego panelu.</summary>
+        /// <param name="DX">Składowa kierunku poziomego: ujemna w lewo, dodatnia w prawo, zero bez ruchu poziomego.</param>
+        /// <param name="DY">Składowa kierunku pionowego: ujemna w górę, dodatnia w dół, zero bez ruchu pionowego.</param>
+        /// <returns>True po zmianie odpowiedniego podziału.</returns>
+        Function    MoveSplit     (DX, DY : Integer)                                         : Boolean;
+        /// <summary>Zbiera terminale wszystkich kart w kolejności prezentacji.</summary>
+        /// <returns>Tablica pożyczonych referencji do sesji.</returns>
+        Function    Sessions                                                                 : TArray<TTerminalSession>;
+        /// <summary>Odbiera dane sesji i przetwarza odpowiedzi oraz stan modelu.</summary>
+        /// <returns>True po zmianie wymagającej odświeżenia.</returns>
+        Function    Poll                                                                     : Boolean;
+        /// <summary>Serializuje odtwarzalny układ kart i podziałów do JSON v1.</summary>
+        /// <returns>Opis bez pamięci procesów i historii terminala.</returns>
+        Function    SessionState                                                             : String;
+        /// <summary>Tworzy procesy z JSON przed transakcyjnym zastąpieniem kart.</summary>
+        /// <param name="Value">Opis sesji JSON v1 o rozmiarze do 2 MiB; błędny opis nie zastępuje istniejących kart.</param>
+        /// <exception cref="EArgumentException">JSON ma niewłaściwą wersję, błędne pola lub geometrię albo przekracza limity wielkości i liczby kart lub paneli.</exception>
+        /// <remarks>Błędy tworzenia procesów ConPTY są przekazywane wywołującemu; dotychczasowe karty pozostają własnością kontrolera.</remarks>
+        Procedure   RestoreState  (Const Value : String);
+        /// <summary>Atomowo zapisuje odtwarzalny opis sesji do pliku.</summary>
+        /// <param name="FileName">Ścieżka pliku używanego przez operację.</param>
+        /// <exception cref="EOSError">Atomowa zamiana pliku sesji kończy się błędem WinAPI.</exception>
+        /// <permission cref="System.IOUtils.TFile">Wymagane jest prawo zapisu pliku i tworzenia pliku tymczasowego w jego katalogu.</permission>
+        Procedure   SaveSession   (Const FileName : String);
+        /// <summary>Wczytuje UTF-8 i transakcyjnie odtwarza karty z pliku.</summary>
+        /// <param name="FileName">Ścieżka pliku używanego przez operację.</param>
+        /// <exception cref="EArgumentException">Plik przekracza limit 2 MiB albo zawiera niepoprawny opis sesji.</exception>
+        /// <remarks>Błędy tworzenia procesów ConPTY są przekazywane wywołującemu; dotychczasowe karty pozostają własnością kontrolera.</remarks>
+        Procedure   LoadSession   (Const FileName : String);
+        /// <summary>Liczba kart kontrolowanych przez obiekt.</summary>
+        /// <value>Wartość nieujemna; zamknięte karty nie są uwzględniane.</value>
         Property Count                 : Integer Read GetCount;
+        /// <summary>Karty będące własnością kontrolera.</summary>
+        /// <value>Pożyczone obiekty wskazywane indeksem od zera; nie zwalniać samodzielnie.</value>
+        /// <param name="Index">Indeks elementu liczony od zera; musi wskazywać istniejącą pozycję kolekcji.</param>
         Property Tabs[Index : Integer] : TTerminalTab Read GetTab;
+        /// <summary>Indeks aktywnej karty; -1 oznacza brak wyboru.</summary>
+        /// <value>Indeks karty liczony od zera; -1 przy pustej kolekcji.</value>
         Property ActiveIndex           : Integer Read fActiveIndex;
+        /// <summary>Bieżąca karta terminala.</summary>
+        /// <value>Pożyczona referencja; nil oznacza brak aktywnej karty.</value>
         Property ActiveTab             : TTerminalTab Read GetActiveTab;
+        /// <summary>Sesja aktywnego liścia bieżącej karty.</summary>
+        /// <value>Pożyczona referencja; nil oznacza brak aktywnego terminala.</value>
         Property ActiveSession         : TTerminalSession Read GetActiveSession;
+        /// <summary>Pożyczony odbiorca zmiany kart lub układu sesji.</summary>
+        /// <value>Opcjonalne powiadomienie o zmianie układu lub aktywnego panelu.</value>
         Property OnChanged             : TNotifyEvent Read fOnChanged Write fOnChanged;
     End;
 
@@ -216,6 +384,9 @@ Implementation
       fBuffer.Free;
       Inherited;
     End;
+
+/// <summary>Odbiera dane sesji i przetwarza odpowiedzi oraz stan modelu.</summary>
+/// <returns>True po zmianie wymagającej odświeżenia.</returns>
 
   Function TTerminalSession.Poll : Boolean;
     Var
@@ -823,7 +994,8 @@ Implementation
       Result := True;
     End;
 
-/// <summary>JSON v1 contains only restartable session descriptions; process memory and scrollback are intentionally excluded.</summary>
+/// <summary>Serializuje odtwarzalny układ kart i podziałów do JSON v1.</summary>
+/// <returns>Opis bez pamięci procesów i historii terminala.</returns>
 
   Function TTerminalController.SessionState : String;
     Var
@@ -885,6 +1057,11 @@ Implementation
         Root.Free;
       End;
     End;
+
+/// <summary>Tworzy procesy z JSON przed transakcyjnym zastąpieniem kart.</summary>
+/// <param name="Value">Opis sesji JSON v1 o rozmiarze do 2 MiB; błędny opis nie zastępuje istniejących kart.</param>
+/// <exception cref="EArgumentException">JSON ma niewłaściwą wersję, błędne pola lub geometrię albo przekracza limity wielkości i liczby kart lub paneli.</exception>
+/// <remarks>Błędy tworzenia procesów ConPTY są przekazywane wywołującemu; dotychczasowe karty pozostają własnością kontrolera.</remarks>
 
   Procedure TTerminalController.RestoreState(Const Value : String);
     Var
@@ -1061,6 +1238,9 @@ Implementation
         List.Free;
       End;
     End;
+
+/// <summary>Odbiera dane sesji i przetwarza odpowiedzi oraz stan modelu.</summary>
+/// <returns>True po zmianie wymagającej odświeżenia.</returns>
 
   Function TTerminalController.Poll : Boolean;
     Var

@@ -1,6 +1,6 @@
 ﻿{$StackFrames On}
 
-/// <summary>Native executable discovery and Windows argument quoting for supported interactive shells.</summary>
+/// <summary>Rozpoznaje natywne programy powłok i cytuje argumenty uruchomienia Windows.</summary>
 Unit Guake.Shells;
 
 Interface
@@ -9,17 +9,36 @@ Interface
     System.SysUtils;
 
   Type
+    /// <summary>Rodzaj powłoki: CMD, PowerShell, Bash albo Zsh z Git SDK.</summary>
     TGuakeShell = (gsCmd, gsPowerShell, gsBash, gsZsh);
 
+/// <summary>Opis programu powłoki, argumentów i katalogu Git SDK.</summary>
+
     TShellProfile = Record
+      /// <summary>Rodzaj powłoki opisanej profilem.</summary>
       Kind       : TGuakeShell;
+      /// <summary>Pełna ścieżka programu powłoki.</summary>
       Executable : String;
+      /// <summary>Katalog główny instalacji Git SDK.</summary>
       GitSdkRoot : String;
+      /// <summary>Argumenty uruchomienia powłoki bez nazwy pliku wykonywalnego.</summary>
       Arguments  : String;
+      /// <summary>Buduje wiersz Windows z cytowanym plikiem powłoki.</summary>
+      /// <returns>Pełny wiersz uruchomienia profilu.</returns>
       Function CommandLine : String;
+      /// <summary>Sprawdza plik programu i wymagane pliki Git SDK.</summary>
+      /// <returns>True dla dostępnego profilu.</returns>
       Function Available : Boolean;
+      /// <summary>Wybiera program, argumenty i SDK dla rodzaju powłoki.</summary>
+      /// <param name="Kind">Rodzaj powłoki spośród CMD, PowerShell, Bash i Zsh.</param>
+      /// <param name="GitSdkRoot">Katalog główny Git SDK zawierający podkatalog usr/bin.</param>
+      /// <returns>Profil, którego dostępność można sprawdzić przez Available.</returns>
       Class Function Resolve(Kind : TGuakeShell; Const GitSdkRoot : String = 'C:\git-sdk-64') : TShellProfile; Static;
     End;
+
+/// <summary>Cytuje argument zgodnie z regułami CommandLineToArgvW.</summary>
+/// <param name="Value">Pojedynczy argument Windows, także pusty; cytowanie zachowuje cudzysłowy i końcowe ukośniki.</param>
+/// <returns>Argument z zachowanymi cudzysłowami i ukośnikami.</returns>
 
   Function QuoteProcessArgument(Const Value : String) : String;
 

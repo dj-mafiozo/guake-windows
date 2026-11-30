@@ -1,5 +1,5 @@
 ﻿{$StackFrames On}
-/// <summary>Incremental UTF-8 and VT parsing into a Unicode screen, alternate buffer and bounded scrollback.</summary>
+/// <summary>Przetwarza przyrostowo UTF-8 i VT do komórek ekranu, bufora alternatywnego oraz historii.</summary>
 Unit Guake.VT;
 
 Interface
@@ -8,190 +8,438 @@ Interface
     System.SysUtils, System.Classes, System.Generics.Collections;
 
   Type
+    /// <summary>Komórka terminala z grafemem, kolorami i atrybutami VT.</summary>
+    /// <remarks>Szeroki grafem ma komórkę początkową i kontynuację; znacznik SoftWrapped na końcu wiersza łączy akapit.</remarks>
     TTerminalCell = Record
+      /// <summary>Tekst grafemu UTF-16; w komórce kontynuacji jest pusty.</summary>
       Text           : String;
+      /// <summary>Adres OSC 8 przypisany do komórki lub przyszłego tekstu.</summary>
       Hyperlink      : String;
+      /// <summary>Połączenie końca fizycznego wiersza z następnym w jeden akapit.</summary>
       SoftWrapped    : Boolean;
+      /// <summary>Komórka wypełnienia przed szerokim znakiem przeniesionym do następnego wiersza.</summary>
       WrapPadding    : Boolean;
+      /// <summary>Zakodowany kolor tekstu komórki.</summary>
+      /// <value>Indeks palety, oznaczony kolor RGB albo znacznik domyślnego tekstu -1.</value>
       Foreground     : Integer;
+      /// <summary>Zakodowany kolor tła komórki.</summary>
+      /// <value>Indeks palety, oznaczony kolor RGB albo znacznik domyślnego tła -2.</value>
       Background     : Integer;
+      /// <summary>Atrybut pogrubienia tekstu komórki.</summary>
       Bold           : Boolean;
+      /// <summary>Atrybut pochylenia tekstu komórki.</summary>
       Italic         : Boolean;
+      /// <summary>Włączenie podkreślenia komórki.</summary>
       Underline      : Boolean;
+      /// <summary>Wariant podkreślenia SGR 4:0–5.</summary>
       UnderlineStyle : Byte;
+      /// <summary>Kolor podkreślenia; wartość domyślna korzysta z koloru tekstu.</summary>
       UnderlineColor : Integer;
+      /// <summary>Przyciemnienie tekstu przez SGR 2.</summary>
       Faint          : Boolean;
+      /// <summary>Ukrycie glifu i dekoracji bez usuwania tekstu z modelu.</summary>
       Conceal        : Boolean;
+      /// <summary>Atrybut migania tekstu komórki SGR 5/6.</summary>
       Blink          : Boolean;
+      /// <summary>Atrybut przekreślenia tekstu.</summary>
       Strike         : Boolean;
+      /// <summary>Atrybut linii nad tekstem.</summary>
       Overline       : Boolean;
+      /// <summary>Zamiana kolorów tekstu i tła komórki.</summary>
       Inverse        : Boolean;
-      /// <summary>DECSCA protects the complete character from DECSEL/DECSED, independently of SGR.</summary>
+      /// <summary>Ochrona całego grafemu przed DECSEL/DECSED, niezależna od SGR.</summary>
       EraseProtected : Boolean;
+      /// <summary>Znacznik komórki kontynuacji szerokiego grafemu.</summary>
       Continuation   : Boolean;
     End;
 
+/// <summary>Fizyczny wiersz komórek terminala, łącznie z kontynuacjami szerokich grafemów.</summary>
+
     TTerminalLine = TArray<TTerminalCell>;
+
+/// <summary>Siatka fizycznych wierszy aktywnego lub zachowanego ekranu.</summary>
 
     TTerminalScreen = TArray<TTerminalLine>;
 
+/// <summary>Cztery oznaczenia zestawów G0–G3 używanych do mapowania GL.</summary>
+
     TTerminalCharsets = Array[0..3] Of Char;
 
-/// <summary>DEC cursor state is saved independently for the primary and alternate screens.</summary>
+/// <summary>Stan kursora DEC zapisywany osobno dla każdego ekranu.</summary>
+/// <remarks>Obejmuje pozycję, atrybuty, zestawy, origin, autowrap i oczekujące zawinięcie.</remarks>
 
     TTerminalSavedCursor = Record
+      /// <summary>Kolumna kursora liczona od zera.</summary>
       x           : Integer;
+      /// <summary>Wiersz kursora liczony od zera.</summary>
       y           : Integer;
+      /// <summary>Zapisane atrybuty przyszłych komórek kursora DEC.</summary>
       Attributes  : TTerminalCell;
+      /// <summary>Oznaczenia G0–G3 przypisane do zapisanego lub bieżącego stanu.</summary>
       Charsets    : TTerminalCharsets;
+      /// <summary>Indeks aktywnego zestawu GL z zakresu 0–3.</summary>
       GL          : Integer;
+      /// <summary>Jednorazowy wybór zestawu G2/G3; -1 oznacza brak przełączenia.</summary>
       SingleShift : Integer;
+      /// <summary>Tryb pozycji kursora względem regionu DECOM.</summary>
       Origin      : Boolean;
+      /// <summary>Stan automatycznego zawijania DECAWM.</summary>
       AutoWrap    : Boolean;
+      /// <summary>Oczekujące zawinięcie po zapełnieniu ostatniej kolumny.</summary>
       WrapPending : Boolean;
     End;
 
+/// <summary>Stan parsera tekstu, ESC, CSI, OSC, DCS, oznaczania zestawu lub pomijanego ciągu.</summary>
+/// <remarks><list type="bullet"><item><description>Tekst i UTF-8 zachowują stan między fragmentami wejścia.</description></item><item><description>ESC, CSI, OSC i DCS kończą się zgodnie z rozpoznanym terminatorem.</description></item><item><description>Nieobsługiwane ciągi są pomijane do terminatora bez drukowania ich zawartości.</description></item></list></remarks>
+
     TVTState = (vsGround, vsEscape, vsCSI, vsOSC, vsOSCEscape, vsIgnore, vsIgnoreEscape, vsCharset, vsEscapeIntermediate, vsDCS, vsDCSEscape);
+
+/// <summary>Przyrostowy emulator VT z dwoma ekranami i historią Unicode.</summary>
+/// <remarks>Obiekt należy do sesji; odczyt i modyfikacje modelu odbywają się w wątku VCL. Zwrócone tablice komórek są pożyczone.</remarks>
+/// <threadsafety static="false" instance="false"/>
+/// <permission cref="System.Classes.MainThreadID">Obiekt jest używany przez główny wątek VCL; nie udostępnia własnej synchronizacji zmian stanu.</permission>
 
     TTerminalBuffer = Class
       Private
+        /// <summary>Aktywna siatka komórek terminala.</summary>
         fScreen             : TTerminalScreen;
+        /// <summary>Siatka ukrytego ekranu głównego podczas pracy alternatywnej.</summary>
         fPrimary            : TTerminalScreen;
+        /// <summary>Własna lista fizycznych wierszy historii ekranu głównego.</summary>
         fHistory            : TList<TTerminalLine>;
+        /// <summary>Ograniczony stos tytułów zapisanych przez CSI 22 t.</summary>
         fTitleStack         : TList<String>;
+        /// <summary>Własne zapisy wartości trybów dla XTSAVE/XTRESTORE.</summary>
         fSavedModes         : TDictionary<Integer, Boolean>;
+        /// <summary>Maska aktywnych przystanków tabulacji według kolumn.</summary>
         fTabStops           : TArray<Boolean>;
+        /// <summary>Bieżąca dodatnia liczba kolumn ekranu.</summary>
         fColumns            : Integer;
+        /// <summary>Bieżąca dodatnia liczba widocznych wierszy ekranu.</summary>
         fRows               : Integer;
+        /// <summary>Kolumna kursora liczona od zera.</summary>
         fX                  : Integer;
+        /// <summary>Wiersz kursora liczony od zera.</summary>
         fY                  : Integer;
+        /// <summary>Niezależne zapisy kursora DEC ekranu głównego i alternatywnego.</summary>
         fDECSaved           : Array[Boolean] Of TTerminalSavedCursor;
+        /// <summary>Oznaczenia G0–G3 przypisane do zapisanego lub bieżącego stanu.</summary>
         fCharsets           : TTerminalCharsets;
+        /// <summary>Indeks G0–G3 aktualnie oznaczanego zestawu znaków.</summary>
         fCharsetSlot        : Integer;
+        /// <summary>Indeks aktywnego zestawu GL z zakresu 0–3.</summary>
         fGL                 : Integer;
+        /// <summary>Jednorazowy wybór zestawu G2/G3; -1 oznacza brak przełączenia.</summary>
         fSingleShift        : Integer;
+        /// <summary>Zachowana kolumna ukrytego ekranu głównego liczona od zera.</summary>
         fPrimaryX           : Integer;
+        /// <summary>Zachowany wiersz ukrytego ekranu głównego liczony od zera.</summary>
         fPrimaryY           : Integer;
+        /// <summary>Oczekujące zawinięcie ukrytego ekranu głównego.</summary>
         fPrimaryWrapPending : Boolean;
+        /// <summary>Górny margines regionu przewijania liczony od zera.</summary>
         fTop                : Integer;
+        /// <summary>Dolny margines regionu przewijania liczony od zera.</summary>
         fBottom             : Integer;
+        /// <summary>Limit wierszy historii; wartość ujemna oznacza brak limitu.</summary>
         fHistoryLimit       : Integer;
+        /// <summary>Bieżące atrybuty stosowane do przyszłych komórek i kasowania.</summary>
         fAttr               : TTerminalCell;
+        /// <summary>Bieżący stan parsera sekwencji VT.</summary>
         fState              : TVTState;
+        /// <summary>Fragment budowanej sekwencji CSI, OSC lub DCS.</summary>
         fSequence           : String;
+        /// <summary>Znacznik odrzucenia sekwencji po przekroczeniu limitu lub błędzie.</summary>
         fSequenceInvalid    : Boolean;
+        /// <summary>Monotoniczny licznik odebranych kontrolek BEL.</summary>
         fBellCount          : UInt64;
+        /// <summary>Bieżący tytuł okna zgłoszony przez OSC.</summary>
         fTitle              : String;
+        /// <summary>Adres OSC 8 przypisany do komórki lub przyszłego tekstu.</summary>
         fHyperlink          : String;
+        /// <summary>Ostatni URI katalogu zgłoszony przez OSC 7.</summary>
         fDirectory          : String;
+        /// <summary>Kolejka odpowiedzi emulatora do wysłania procesowi potomnemu.</summary>
         fResponses          : String;
+        /// <summary>Budowany punkt kodowy z kolejnych bajtów UTF-8.</summary>
         fUtf8               : Cardinal;
+        /// <summary>Liczba oczekiwanych bajtów kontynuacji UTF-8.</summary>
         fRemaining          : Integer;
+        /// <summary>Najmniejszy dozwolony punkt kodowy bieżącej sekwencji UTF-8.</summary>
         fMinimum            : Cardinal;
+        /// <summary>Oczekujące zawinięcie po zapełnieniu ostatniej kolumny.</summary>
         fWrapPending        : Boolean;
+        /// <summary>Stan automatycznego zawijania DECAWM.</summary>
         fAutoWrap           : Boolean;
+        /// <summary>Tryb pozycji kursora względem regionu DECOM.</summary>
         fOrigin             : Boolean;
+        /// <summary>Stan wstawiania znaków IRM zamiast nadpisywania komórek.</summary>
         fInsert             : Boolean;
+        /// <summary>Wybór aktywnego ekranu alternatywnego.</summary>
         fAlternate          : Boolean;
+        /// <summary>Stan widoczności kursora DECTCEM.</summary>
         fCursorVisible      : Boolean;
+        /// <summary>Kod DECSCUSR: 0 korzysta z preferencji, 1–6 wybiera kształt i miganie.</summary>
         fCursorStyle        : Integer;
+        /// <summary>Stan aplikacyjnego kodowania klawiszy kursora DECCKM.</summary>
         fApplicationCursor  : Boolean;
+        /// <summary>Stan aplikacyjnego kodowania numpada DECKPAM/66.</summary>
         fApplicationKeypad  : Boolean;
+        /// <summary>Stan raportowania uzyskania i utraty fokusu przez tryb 1004.</summary>
         fFocusReporting     : Boolean;
+        /// <summary>Tryb LNM zmieniający LF i kodowanie Enter.</summary>
         fNewLineMode        : Boolean;
+        /// <summary>Stan oznaczania wklejanego tekstu sekwencjami trybu 2004.</summary>
         fBracketedPaste     : Boolean;
+        /// <summary>Efektywny tryb śledzenia: 0, 9, 1000, 1002 albo 1003.</summary>
         fMouseMode          : Integer;
+        /// <summary>Niezależny bit trybu X10 raportującego wyłącznie naciśnięcia.</summary>
         fMouseX10           : Boolean;
+        /// <summary>Niezależny bit śledzenia przycisków myszy 1000.</summary>
         fMouseButtons       : Boolean;
+        /// <summary>Niezależny bit śledzenia ruchu z przyciskiem 1002.</summary>
         fMouseButtonMotion  : Boolean;
+        /// <summary>Niezależny bit śledzenia każdego ruchu myszy 1003.</summary>
         fMouseAnyMotion     : Boolean;
+        /// <summary>Rewizja unieważniająca pozycję myszy po negocjacji i resecie.</summary>
         fMouseRevision      : Int64;
+        /// <summary>Stan kodowania myszy SGR 1006.</summary>
         fSGRMouse           : Boolean;
+        /// <summary>Stan kodowania współrzędnych UTF-8 1005.</summary>
         fUtf8Mouse          : Boolean;
+        /// <summary>Stan kodowania współrzędnych URXVT 1015.</summary>
         fUrxvtMouse         : Boolean;
+        /// <summary>Stan pikselowego kodowania współrzędnych SGR 1016.</summary>
         fPixelMouse         : Boolean;
+        /// <summary>Stan tłumaczenia kółka na klawisze kursora w trybie 1007.</summary>
         fAlternateScroll    : Boolean;
+        /// <summary>Rewizja modelu zwiększana po zmianach widocznego stanu.</summary>
         fRevision           : Int64;
+        /// <summary>Ostatni surowy znak graficzny do użycia przez REP; zero oznacza brak.</summary>
         fLastGraphic        : Cardinal;
+        /// <summary>Tworzy spację z bieżącymi atrybutami kasowania bez ochrony.</summary>
+        /// <returns>Pusta komórka z bieżącymi kolorami.</returns>
         Function  Blank                                                   : TTerminalCell;
+        /// <summary>Zastępuje zakres komórek spacjami z bieżącymi atrybutami.</summary>
+        /// <param name="Line">Wiersz przekazany przez referencję do wypełnienia pustymi komórkami.</param>
+        /// <param name="First">Pierwsza kolumna domkniętego zakresu, liczona od zera.</param>
+        /// <param name="Last">Ostatnia kolumna domkniętego zakresu, liczona od zera.</param>
         Procedure ClearLine       (Var Line : TTerminalLine; First, Last : Integer);
+        /// <summary>Kasuje całe znaki przecięte zakresem z opcjonalną ochroną DECSCA.</summary>
+        /// <param name="Line">Wiersz przekazany przez referencję do wymazania wskazanego zakresu.</param>
+        /// <param name="First">Pierwsza kolumna domkniętego zakresu, liczona od zera.</param>
+        /// <param name="Last">Ostatnia kolumna domkniętego zakresu, liczona od zera.</param>
+        /// <param name="Selective">True zachowuje znaki chronione przez DECSCA.</param>
         Procedure EraseLine       (Var Line : TTerminalLine; First, Last : Integer; Selective : Boolean);
+        /// <summary>Wstawia lub usuwa kolumny, naprawiając szerokie znaki i zachowując akapit.</summary>
+        /// <param name="Count">Liczba przesuwanych kolumn terminala, ograniczana do pozostałej części wiersza.</param>
+        /// <param name="Insert">True wstawia kolumny; False usuwa je i przesuwa resztę wiersza.</param>
         Procedure ShiftColumns    (Count : Integer; Insert : Boolean);
+        /// <summary>Tworzy pustą prostokątną siatkę zadanej geometrii.</summary>
+        /// <param name="Screen">Tablica ekranu przekazana przez referencję do utworzenia w aktualnych wymiarach terminala.</param>
+        /// <param name="Columns">Liczba kolumn terminala, dodatnia; nie obejmuje historii.</param>
+        /// <param name="Rows">Liczba widocznych wierszy terminala, dodatnia.</param>
         Procedure AllocateScreen  (Var Screen : TTerminalScreen; Columns, Rows : Integer);
+        /// <summary>Przetwarza punkt kodowy według stanu parsera VT.</summary>
+        /// <param name="Code">Punkt kodowy Unicode lub kod kontrolny przekazany do parsera.</param>
         Procedure ProcessCode     (Code : Cardinal);
+        /// <summary>Dopisuje znak lub rozszerza grafem z uwzględnieniem szerokości, wstawiania i zawijania.</summary>
+        /// <param name="Code">Punkt kodowy Unicode lub kod kontrolny przekazany do parsera.</param>
         Procedure PutCode         (Code : Cardinal);
+        /// <summary>Zapisuje pozycję, atrybuty, zestawy i tryby DEC bieżącego ekranu.</summary>
         Procedure SaveCursorState;
+        /// <summary>Przywraca stan DEC, ograniczając współrzędne do geometrii i marginesów.</summary>
         Procedure RestoreCursorState;
+        /// <summary>Mapuje znak GL przez G0–G3 i zużywa single shift.</summary>
+        /// <param name="Code">Punkt kodowy Unicode lub kod kontrolny przekazany do parsera.</param>
+        /// <returns>Punkt Unicode po mapowaniu; poza GL bez zmiany.</returns>
         Function  TranslateGraphic(Code : Cardinal)                       : Cardinal;
+        /// <summary>Przechodzi do wiersza lub przewija region z uwzględnieniem LNM.</summary>
         Procedure LineFeed;
+        /// <summary>Przesuwa kursor między przystankami bez drukowania i przekraczania krawędzi.</summary>
+        /// <param name="Count">Liczba przystanków tabulacji do przejścia.</param>
+        /// <param name="ForwardTab">True przesuwa do następnych przystanków; False do poprzednich.</param>
         Procedure MoveTab         (Count : Integer; ForwardTab : Boolean);
+        /// <summary>Przewija region i dopisuje odpowiednie wiersze ekranu głównego do historii.</summary>
+        /// <param name="Up">True przewija region w górę; False w dół.</param>
+        /// <param name="Count">Liczba fizycznych wierszy przesunięcia regionu przewijania.</param>
         Procedure Scroll          (Up : Boolean; Count : Integer);
+        /// <summary>Zamyka połączenie akapitu na granicy regionu lub historii.</summary>
+        /// <param name="Row">Wiersz ekranu liczony od zera; -1 wskazuje ostatni wiersz historii ekranu głównego.</param>
         Procedure BreakLineAfter  (Row : Integer);
+        /// <summary>Wykonuje rozpoznane CSI, odrzucając nieobsługiwane prefiksy i podparametry.</summary>
+        /// <param name="Final">Znak końcowy rozpoznanej sekwencji sterującej.</param>
         Procedure ExecuteCSI      (Final : Char);
+        /// <summary>Przywraca tryby; twardy reset usuwa także ekran, historię i stos tytułów.</summary>
+        /// <param name="HardReset">True usuwa również zawartość i historię; False zachowuje je przy resecie trybów.</param>
         Procedure ResetTerminal   (HardReset : Boolean);
+        /// <summary>Wypełnia aktywny ekran komórkami E i zeruje pozycję oraz marginesy DECALN.</summary>
         Procedure ScreenAlignmentPattern;
+        /// <summary>Stosuje DECSET, DECRST i odtworzenie trybu przez wspólne skutki uboczne.</summary>
+        /// <param name="Mode">Numer prywatnego trybu DECSET lub DECRST.</param>
+        /// <param name="Enabled">True włącza wskazaną funkcję; False ją wyłącza.</param>
         Procedure ApplyPrivateMode(Mode : Integer; Enabled : Boolean);
+        /// <summary>Odczytuje stan zaimplementowanego trybu dla DECRQM.</summary>
+        /// <param name="Mode">Numer badanego trybu ANSI albo DEC, zależnie od PrivateMode.</param>
+        /// <param name="PrivateMode">True oznacza prywatny wariant sekwencji DEC.</param>
+        /// <returns>1 dla ustawionego, 2 dla wyzerowanego, 0 dla nieobsługiwanego.</returns>
         Function  ModeStatus      (Mode : Integer; PrivateMode : Boolean) : Integer;
+        /// <summary>Zmienia atrybuty przyszłych komórek z zachowaniem grup parametrów.</summary>
         Procedure ExecuteSGR;
+        /// <summary>Wykonuje C0 bez kończenia otaczającej sekwencji.</summary>
+        /// <param name="Code">Punkt kodowy Unicode lub kod kontrolny przekazany do parsera.</param>
         Procedure ExecuteControl  (Code : Cardinal);
+        /// <summary>Przetwarza tytuł, katalog lub odnośnik ukończonego OSC.</summary>
         Procedure ExecuteOSC;
+        /// <summary>Odpowiada na DECRQSS, zwracając raport negatywny dla nieznanego identyfikatora.</summary>
         Procedure ExecuteDCS;
+        /// <summary>Buduje kanoniczny zapis obsługiwanych atrybutów dla DECRQSS.</summary>
+        /// <returns>Lista parametrów bieżących atrybutów i kolorów.</returns>
         Function  SGRState                                                : String;
+        /// <summary>Przełącza bufory z zachowaniem pozycji i oczekującego zawinięcia.</summary>
+        /// <param name="Alternate">True wybiera ekran alternatywny; False ekran główny.</param>
+        /// <param name="SaveCursor">True zapisuje lub odtwarza stan kursora podczas przełączenia ekranów.</param>
         Procedure SwitchScreen    (Alternate : Boolean; SaveCursor : Boolean);
+        /// <summary>Odczytuje komórkę historii lub ekranu z kontrolą zakresu.</summary>
+        /// <param name="x">Kolumna liczona od zera.</param>
+        /// <param name="y">Wiersz obejmujący historię liczona od zera.</param>
+        /// <returns>Komórka albo spacja poza zakresem.</returns>
         Function  GetCell         (x, y : Integer)                        : TTerminalCell;
+        /// <summary>Oblicza liczbę wierszy dostępnych dla widoku.</summary>
+        /// <returns>Wiersze ekranu z historią; na alternatywnym bez historii.</returns>
         Function  GetTotalLines                                           : Integer;
       Public
-        /// <summary>Initializes this service and acquires the resources whose lifetime it owns.</summary>
-        Constructor Create(Columns, Rows : Integer; HistoryLimit : Integer = 1000);
-        /// <summary>Releases owned resources; borrowed settings and view references are not freed.</summary>
+        /// <summary>Tworzy ekrany modelu VT, historię i stan przyrostowego dekodera UTF-8.</summary>
+        /// <param name="Columns">Liczba kolumn terminala, dodatnia; nie obejmuje historii.</param>
+        /// <param name="Rows">Liczba widocznych wierszy terminala, dodatnia.</param>
+        /// <param name="HistoryLimit">Maksymalna liczba wierszy historii; wartość ujemna oznacza brak ograniczenia.</param>
+        /// <exception cref="EArgumentOutOfRangeException">Liczba kolumn lub wierszy nie mieści się w zakresie 1–32767.</exception>
+        Constructor Create         (Columns, Rows : Integer; HistoryLimit : Integer = 1000);
+        /// <summary>Zwalnia kolekcję historii i stan modelu terminala.</summary>
         Destructor  Destroy; Override;
-        /// <summary>Consumes arbitrary UTF-8 byte fragments while preserving decoder and VT parser state.</summary>
-        Procedure   Feed(Const Bytes : TBytes);
-        /// <summary>Encodes a Unicode string and feeds it through the same incremental VT parser.</summary>
-        Procedure FeedText(Const Text : String);
-        Procedure Resize  (Columns, Rows : Integer);
-        Procedure Reset;
-        /// <summary>Applies the configured scrollback limit; a negative value keeps unlimited history.</summary>
+        /// <summary>Dekoduje fragmenty UTF-8 z zachowaniem stanu dekodera i VT.</summary>
+        /// <param name="Bytes">Bajty strumienia; pusta tablica nie dostarcza nowych danych.</param>
+        Procedure   Feed           (Const Bytes : TBytes);
+        /// <summary>Koduje Unicode do UTF-8 i przekazuje do wspólnego parsera.</summary>
+        /// <param name="Text">Tekst Unicode przetwarzany przez operację; pusty ciąg nie zawiera znaków do przetworzenia.</param>
+        Procedure   FeedText       (Const Text : String);
+        /// <summary>Zmienia geometrię terminala w kolumnach i wierszach.</summary>
+        /// <param name="Columns">Liczba kolumn terminala, dodatnia; nie obejmuje historii.</param>
+        /// <param name="Rows">Liczba widocznych wierszy terminala, dodatnia.</param>
+        /// <exception cref="EArgumentOutOfRangeException">Liczba kolumn lub wierszy nie mieści się w zakresie 1–32767.</exception>
+        Procedure   Resize         (Columns, Rows : Integer);
+        /// <summary>Wykonuje twardy reset modelu, usuwając ekran, historię i stan parsera.</summary>
+        Procedure   Reset;
+        /// <summary>Zmienia limit i usuwa nadmiarowe najstarsze wiersze.</summary>
+        /// <param name="Value">Maksymalna liczba fizycznych wierszy historii; liczba ujemna oznacza brak limitu.</param>
+        /// <remarks>Ujemny <paramref name="Value"/> wyłącza ograniczenie; zero zachowuje wyłącznie widoczny ekran.</remarks>
         Procedure   SetHistoryLimit(Value : Integer);
-        /// <summary>Returns and clears replies to device-status and cursor-position queries.</summary>
-        Function    TakeResponses : String;
-        /// <summary>Returns one history/screen line without trailing blank cells.</summary>
-        /// <summary>Returns a borrowed read-only row on the UI thread; clone it before retaining a previous state.</summary>
-        Function LineCells(Index : Integer) : TTerminalLine;
-        Function LineText (Index : Integer) : String;
-        /// <summary>Joins soft-wrapped rows with a UTF-16 index at a clicked cell; rejects logical lines beyond 65536 units.</summary>
-        Function LogicalLineText(Column, Row : Integer; Out CharacterIndex : Integer) : String;
-        Function Text                                                                 : String;
-        /// <summary>Returns inclusive selected cells as Unicode text, excluding continuation cells.</summary>
-        Function    RangeText(StartX, StartY, EndX, EndY : Integer) : String;
+        /// <summary>Odbiera i opróżnia kolejkę odpowiedzi terminala.</summary>
+        /// <returns>Odpowiedzi albo pusty ciąg; odczyt ich nie powtarza.</returns>
+        /// <seealso cref="Feed"/>
+        Function    TakeResponses                                                        : String;
+        /// <summary>Udostępnia fizyczny wiersz bez kopiowania tablicy.</summary>
+        /// <param name="Index">Indeks fizycznego wiersza historii i ekranu liczony od zera; poza zakresem zwracane jest nil.</param>
+        /// <returns>Pożyczona tablica albo nil poza zakresem; nie modyfikować.</returns>
+        /// <remarks>Nie modyfikować zwróconej tablicy. Przed zachowaniem migawki należy ją skopiować, ponieważ następne przetwarzanie może zmienić jej zawartość.</remarks>
+        Function    LineCells      (Index : Integer)                                     : TTerminalLine;
+        /// <summary>Odczytuje fizyczny wiersz bez końcowych pustych komórek.</summary>
+        /// <param name="Index">Indeks fizycznego wiersza historii i ekranu liczony od zera; poza zakresem zwracany jest pusty ciąg.</param>
+        /// <returns>Tekst bez kontynuacji i wypełnienia zawinięcia.</returns>
+        Function    LineText       (Index : Integer)                                     : String;
+        /// <summary>Łączy zawinięte wiersze i wyznacza indeks UTF-16 komórki.</summary>
+        /// <param name="Column">Kolumna liczona od zera.</param>
+        /// <param name="Row">Wiersz obejmujący historię liczona od zera.</param>
+        /// <param name="CharacterIndex">Indeks UTF-16 znaku w logicznym wierszu; parametr wynikowy wskazuje klikniętą komórkę.</param>
+        /// <returns>Wiersz albo pusty ciąg przy błędnym zakresie lub ponad 65536 jednostek UTF-16.</returns>
+        Function    LogicalLineText(Column, Row : Integer; Out CharacterIndex : Integer) : String;
+        /// <summary>Odczytuje historię i ekran z logicznymi granicami wierszy.</summary>
+        /// <returns>Unicode bez końcowych pustych wierszy.</returns>
+        Function    Text                                                                 : String;
+        /// <summary>Odczytuje domknięty zakres komórek bez kontynuacji szerokich znaków.</summary>
+        /// <param name="StartX">Początkowa kolumna zaznaczenia liczona od zera.</param>
+        /// <param name="StartY">Początkowy fizyczny wiersz zaznaczenia liczony od zera, wraz z historią.</param>
+        /// <param name="EndX">Końcowa kolumna zaznaczenia liczona od zera; granica należy do zakresu.</param>
+        /// <param name="EndY">Końcowy fizyczny wiersz zaznaczenia liczony od zera; granica należy do zakresu.</param>
+        /// <returns>Tekst z końcami linii tylko między niepołączonymi wierszami.</returns>
+        Function    RangeText      (StartX, StartY, EndX, EndY : Integer)                : String;
+        /// <summary>Komórka ekranu lub historii pod wskazanymi współrzędnymi.</summary>
+        /// <value>Kopia komórki; współrzędne są liczone od zera.</value>
+        /// <param name="x">Pozioma współrzędna w pikselach układu kontrolki.</param>
+        /// <param name="y">Pionowa współrzędna w pikselach układu kontrolki.</param>
         Property Cell[x, y : Integer] : TTerminalCell Read GetCell;
+        /// <summary>Liczba kolumn aktywnego ekranu terminala.</summary>
+        /// <value>Zakres 1–32767, bez kolumn dodatkowych dla historii.</value>
         Property Columns              : Integer Read fColumns;
+        /// <summary>Liczba widocznych wierszy aktywnego ekranu.</summary>
+        /// <value>Zakres 1–32767; historia nie jest wliczana.</value>
         Property Rows                 : Integer Read fRows;
+        /// <summary>Kolumna kursora w widocznym ekranie.</summary>
+        /// <value>Indeks liczony od zera; nie obejmuje historii.</value>
         Property CursorX              : Integer Read fX;
+        /// <summary>Wiersz kursora w widocznym ekranie.</summary>
+        /// <value>Indeks liczony od zera; nie obejmuje historii.</value>
         Property CursorY              : Integer Read fY;
+        /// <summary>Łączna liczba fizycznych wierszy historii i widocznego ekranu.</summary>
+        /// <value>Wartość nieujemna zależna od limitu historii.</value>
         Property TotalLines           : Integer Read GetTotalLines;
-        /// <summary>DECSCUSR 0 follows terminal preferences; 1..6 override shape and blink, globally across screens.</summary>
-        Property CursorStyle       : Integer Read fCursorStyle;
-        Property CursorVisible     : Boolean Read fCursorVisible;
-        Property AlternateScreen   : Boolean Read fAlternate;
-        Property ApplicationCursor : Boolean Read fApplicationCursor;
-        Property ApplicationKeypad : Boolean Read fApplicationKeypad;
-        Property FocusReporting    : Boolean Read fFocusReporting;
-        Property NewLineMode       : Boolean Read fNewLineMode;
-        Property BracketedPaste    : Boolean Read fBracketedPaste;
-        /// <summary>Invalidates view mouse-position caches after protocol negotiation and terminal reset.</summary>
-        Property MouseRevision : Int64 Read fMouseRevision;
-        Property MouseMode     : Integer Read fMouseMode;
-        /// <summary>DEC mode 1005 permits UTF-8 mouse coordinates; SGR 1006 takes precedence when both are set.</summary>
-        Property Utf8Mouse       : Boolean Read fUtf8Mouse;
-        Property UrxvtMouse      : Boolean Read fUrxvtMouse;
-        Property PixelMouse      : Boolean Read fPixelMouse;
-        Property AlternateScroll : Boolean Read fAlternateScroll;
-        Property SGRMouse        : Boolean Read fSGRMouse;
-        Property BellCount       : UInt64 Read fBellCount;
-        Property Title           : String Read fTitle;
-        Property DirectoryURI    : String Read fDirectory;
-        Property Revision        : Int64 Read fRevision;
+        /// <summary>Styl kursora ustalony sekwencją DECSCUSR.</summary>
+        /// <value>0 wybiera preferencje, 1–6 określa kształt i miganie; wspólny dla obu ekranów.</value>
+        Property CursorStyle          : Integer Read fCursorStyle;
+        /// <summary>Stan widoczności kursora DECTCEM.</summary>
+        /// <value>True pozwala rendererowi prezentować kursor; nie określa fazy migania.</value>
+        Property CursorVisible        : Boolean Read fCursorVisible;
+        /// <summary>Określa, czy parser używa ekranu alternatywnego.</summary>
+        /// <value>True oznacza ekran alternatywny bez historii ekranu głównego.</value>
+        Property AlternateScreen      : Boolean Read fAlternate;
+        /// <summary>Stan aplikacyjnego kodowania klawiszy kursora DECCKM.</summary>
+        /// <value>True wybiera aplikacyjne kodowanie klawiszy kursora DECCKM.</value>
+        Property ApplicationCursor    : Boolean Read fApplicationCursor;
+        /// <summary>Stan aplikacyjnego kodowania numpada DECKPAM/66.</summary>
+        /// <value>True wybiera aplikacyjne kodowanie klawiszy numerycznych DECKPAM.</value>
+        Property ApplicationKeypad    : Boolean Read fApplicationKeypad;
+        /// <summary>Stan raportowania uzyskania i utraty fokusu przez tryb 1004.</summary>
+        /// <value>True powoduje raportowanie aktywacji i utraty fokusu w trybie 1004.</value>
+        Property FocusReporting       : Boolean Read fFocusReporting;
+        /// <summary>Tryb LNM zmieniający LF i kodowanie Enter.</summary>
+        /// <value>True włącza ANSI LNM przy kodowaniu Enter i wykonywaniu LF.</value>
+        Property NewLineMode          : Boolean Read fNewLineMode;
+        /// <summary>Stan oznaczania wklejanego tekstu sekwencjami trybu 2004.</summary>
+        /// <value>True wymaga obramowania wklejanego tekstu znacznikami trybu 2004.</value>
+        Property BracketedPaste       : Boolean Read fBracketedPaste;
+        /// <summary>Rewizja unieważniająca pozycję myszy po negocjacji i resecie.</summary>
+        /// <value>Licznik zmian protokołu myszy służący do unieważniania pamięci pozycji w widoku.</value>
+        Property MouseRevision        : Int64 Read fMouseRevision;
+        /// <summary>Efektywny tryb śledzenia: 0, 9, 1000, 1002 albo 1003.</summary>
+        /// <value>0 wyłącza śledzenie; 9, 1000, 1002 i 1003 wybierają obsługiwany tryb raportowania.</value>
+        Property MouseMode            : Integer Read fMouseMode;
+        /// <summary>Stan kodowania współrzędnych UTF-8 1005.</summary>
+        /// <value>True włącza kodowanie współrzędnych 1005; SGR ma pierwszeństwo.</value>
+        Property Utf8Mouse            : Boolean Read fUtf8Mouse;
+        /// <summary>Stan kodowania współrzędnych URXVT 1015.</summary>
+        /// <value>True włącza format współrzędnych URXVT 1015.</value>
+        Property UrxvtMouse           : Boolean Read fUrxvtMouse;
+        /// <summary>Stan pikselowego kodowania współrzędnych SGR 1016.</summary>
+        /// <value>True wybiera piksele zamiast komórek w raportach SGR 1016.</value>
+        Property PixelMouse           : Boolean Read fPixelMouse;
+        /// <summary>Stan tłumaczenia kółka na klawisze kursora w trybie 1007.</summary>
+        /// <value>True tłumaczy kółko na klawisze kursora w ekranie alternatywnym w trybie 1007.</value>
+        Property AlternateScroll      : Boolean Read fAlternateScroll;
+        /// <summary>Stan kodowania myszy SGR 1006.</summary>
+        /// <value>True włącza raporty myszy SGR 1006.</value>
+        Property SGRMouse             : Boolean Read fSGRMouse;
+        /// <summary>Monotoniczny licznik odebranych kontrolek BEL.</summary>
+        /// <value>Licznik odebranych znaków BEL, pozwalający zużyć każde zgłoszenie tylko raz.</value>
+        Property BellCount            : UInt64 Read fBellCount;
+        /// <summary>Bieżący tytuł okna zgłoszony przez OSC.</summary>
+        /// <value>Ostatni tytuł zgłoszony sekwencją OSC; pusty ciąg przed jego ustawieniem.</value>
+        Property Title                : String Read fTitle;
+        /// <summary>Ostatni katalog zgłoszony sekwencją OSC 7.</summary>
+        /// <value>URI file lub pusty ciąg, gdy powłoka nie zgłosiła katalogu.</value>
+        Property DirectoryURI         : String Read fDirectory;
+        /// <summary>Rewizja modelu zwiększana po zmianach widocznego stanu.</summary>
+        /// <value>Licznik zmian modelu używany do unieważniania pamięci podręcznej renderera.</value>
+        Property Revision             : Int64 Read fRevision;
     End;
 
 Implementation
@@ -215,7 +463,11 @@ Implementation
         Line[i] := Blank;
     End;
 
-/// <summary>Erases whole character cells, including a wide character crossing the requested edge.</summary>
+/// <summary>Kasuje całe znaki przecięte zakresem z opcjonalną ochroną DECSCA.</summary>
+/// <param name="Line">Wiersz przekazany przez referencję do wymazania wskazanego zakresu.</param>
+/// <param name="First">Pierwsza kolumna domkniętego zakresu, liczona od zera.</param>
+/// <param name="Last">Ostatnia kolumna domkniętego zakresu, liczona od zera.</param>
+/// <param name="Selective">True zachowuje znaki chronione przez DECSCA.</param>
 
   Procedure TTerminalBuffer.EraseLine(Var Line : TTerminalLine; First, Last : Integer; Selective : Boolean);
     Var
@@ -243,7 +495,9 @@ Implementation
         End;
     End;
 
-/// <summary>Shifts columns while replacing wide characters intersected by edit boundaries with blanks.</summary>
+/// <summary>Wstawia lub usuwa kolumny, naprawiając szerokie znaki i zachowując akapit.</summary>
+/// <param name="Count">Liczba przesuwanych kolumn terminala, ograniczana do pozostałej części wiersza.</param>
+/// <param name="Insert">True wstawia kolumny; False usuwa je i przesuwa resztę wiersza.</param>
 
   Procedure TTerminalBuffer.ShiftColumns(Count : Integer; Insert : Boolean);
     Var
@@ -320,7 +574,8 @@ Implementation
       ResetTerminal(True);
     End;
 
-/// <summary>Resets modes and rendition; DECSTR preserves existing screens, history, coordinates and tab stops.</summary>
+/// <summary>Przywraca tryby; twardy reset usuwa także ekran, historię i stos tytułów.</summary>
+/// <param name="HardReset">True usuwa również zawartość i historię; False zachowuje je przy resecie trybów.</param>
 
   Procedure TTerminalBuffer.ResetTerminal(HardReset : Boolean);
     Var
@@ -405,7 +660,7 @@ Implementation
       Inc(fRevision);
     End;
 
-/// <summary>DECALN fills only the active screen with basic E cells, resets margins and origin, and homes the cursor.</summary>
+/// <summary>Wypełnia aktywny ekran komórkami E i zeruje pozycję oraz marginesy DECALN.</summary>
 
   Procedure TTerminalBuffer.ScreenAlignmentPattern;
     Var
@@ -436,7 +691,8 @@ Implementation
           fHistory.Delete(0);
     End;
 
-/// <summary>Breaks a logical paragraph at a scrolling boundary, including the last history row above the screen.</summary>
+/// <summary>Zamyka połączenie akapitu na granicy regionu lub historii.</summary>
+/// <param name="Row">Wiersz ekranu liczony od zera; -1 wskazuje ostatni wiersz historii ekranu głównego.</param>
 
   Procedure TTerminalBuffer.BreakLineAfter(Row : Integer);
     Var
@@ -523,7 +779,9 @@ Implementation
         End;
     End;
 
-/// <summary>Maps only GL graphics; UTF-8 characters outside ASCII retain their Unicode value.</summary>
+/// <summary>Mapuje znak GL przez G0–G3 i zużywa single shift.</summary>
+/// <param name="Code">Punkt kodowy Unicode lub kod kontrolny przekazany do parsera.</param>
+/// <returns>Punkt Unicode po mapowaniu; poza GL bez zmiany.</returns>
 
   Function TTerminalBuffer.TranslateGraphic(Code : Cardinal) : Cardinal;
     Const
@@ -548,7 +806,7 @@ Implementation
       End;
     End;
 
-/// <summary>Saves coordinates, rendition, GL character mapping and DEC origin/wrapping state.</summary>
+/// <summary>Zapisuje pozycję, atrybuty, zestawy i tryby DEC bieżącego ekranu.</summary>
 
   Procedure TTerminalBuffer.SaveCursorState;
     Begin
@@ -566,7 +824,7 @@ Implementation
         End;
     End;
 
-/// <summary>Restores the current screen's DEC state, clamping coordinates to its current geometry.</summary>
+/// <summary>Przywraca stan DEC, ograniczając współrzędne do geometrii i marginesów.</summary>
 
   Procedure TTerminalBuffer.RestoreCursorState;
     Begin
@@ -673,7 +931,9 @@ Implementation
         End;
     End;
 
-/// <summary>Switch buffers while retaining the primary cursor and its deferred wrap.</summary>
+/// <summary>Przełącza bufory z zachowaniem pozycji i oczekującego zawinięcia.</summary>
+/// <param name="Alternate">True wybiera ekran alternatywny; False ekran główny.</param>
+/// <param name="SaveCursor">True zapisuje lub odtwarza stan kursora podczas przełączenia ekranów.</param>
 
   Procedure TTerminalBuffer.SwitchScreen(Alternate, SaveCursor : Boolean);
     Begin
@@ -728,7 +988,8 @@ Implementation
         End;
     End;
 
-/// <summary>Returns canonical supported SGR attributes and colors for DECRQSS round trips.</summary>
+/// <summary>Buduje kanoniczny zapis obsługiwanych atrybutów dla DECRQSS.</summary>
+/// <returns>Lista parametrów bieżących atrybutów i kolorów.</returns>
 
   Function TTerminalBuffer.SGRState : String;
 
@@ -775,7 +1036,7 @@ Implementation
       Color(58, fAttr.UnderlineColor);
     End;
 
-/// <summary>Answers bounded DECRQSS requests; unknown status strings receive a negative reply.</summary>
+/// <summary>Odpowiada na DECRQSS, zwracając raport negatywny dla nieznanego identyfikatora.</summary>
 
   Procedure TTerminalBuffer.ExecuteDCS;
     Var
@@ -802,7 +1063,9 @@ Implementation
       fResponses := fResponses + #27'P1$r' + Reply + #27'\';
     End;
 
-/// <summary>Moves between programmed tab stops without inserting text or crossing a screen edge.</summary>
+/// <summary>Przesuwa kursor między przystankami bez drukowania i przekraczania krawędzi.</summary>
+/// <param name="Count">Liczba przystanków tabulacji do przejścia.</param>
+/// <param name="ForwardTab">True przesuwa do następnych przystanków; False do poprzednich.</param>
 
   Procedure TTerminalBuffer.MoveTab(Count : Integer; ForwardTab : Boolean);
     Var
@@ -824,7 +1087,10 @@ Implementation
       fWrapPending := False;
     End;
 
-/// <summary>Returns DECRPM 1/2 for implemented mutable modes and 0 for unrecognized modes.</summary>
+/// <summary>Odczytuje stan zaimplementowanego trybu dla DECRQM.</summary>
+/// <param name="Mode">Numer badanego trybu ANSI albo DEC, zależnie od PrivateMode.</param>
+/// <param name="PrivateMode">True oznacza prywatny wariant sekwencji DEC.</param>
+/// <returns>1 dla ustawionego, 2 dla wyzerowanego, 0 dla nieobsługiwanego.</returns>
 
   Function TTerminalBuffer.ModeStatus(Mode : Integer; PrivateMode : Boolean) : Integer;
     Var
@@ -861,7 +1127,9 @@ Implementation
       Result := 2 - Ord(Enabled);
     End;
 
-/// <summary>Applies DECSET/DECRST and restored values through the same side effects.</summary>
+/// <summary>Stosuje DECSET, DECRST i odtworzenie trybu przez wspólne skutki uboczne.</summary>
+/// <param name="Mode">Numer prywatnego trybu DECSET lub DECRST.</param>
+/// <param name="Enabled">True włącza wskazaną funkcję; False ją wyłącza.</param>
 
   Procedure TTerminalBuffer.ApplyPrivateMode(Mode : Integer; Enabled : Boolean);
     Begin
@@ -940,6 +1208,9 @@ Implementation
       End;
     End;
 
+/// <summary>Wykonuje rozpoznane CSI, odrzucając nieobsługiwane prefiksy i podparametry.</summary>
+/// <param name="Final">Znak końcowy rozpoznanej sekwencji sterującej.</param>
+
   Procedure TTerminalBuffer.ExecuteCSI(Final : Char);
     Var
       Parts                              : TArray<String>;
@@ -969,7 +1240,9 @@ Implementation
             fY := EnsureRange(NewY, 0, fRows - 1);
         End;
 
-    /// <summary>Relative vertical motion stops at the directional margin, or the screen edge when starting beyond it.</summary>
+    /// <summary>Przesuwa kursor pionowo z uwzględnieniem regionu i krawędzi ekranu.</summary>
+    /// <param name="Up">True przewija region w górę; False w dół.</param>
+    /// <param name="CarriageReturn">True dodatkowo przesuwa kursor do początku wiersza.</param>
 
       Procedure MoveVertical(Up, CarriageReturn : Boolean);
         Var
@@ -1318,7 +1591,7 @@ Implementation
       End;
     End;
 
-/// <summary>Parses SGR parameters without flattening colon-delimited subparameters into separate commands.</summary>
+/// <summary>Zmienia atrybuty przyszłych komórek z zachowaniem grup parametrów.</summary>
 
   Procedure TTerminalBuffer.ExecuteSGR;
     Var
@@ -1487,7 +1760,8 @@ Implementation
         End;
     End;
 
-/// <summary>Executes C0 controls without consuming the surrounding escape or CSI sequence.</summary>
+/// <summary>Wykonuje C0 bez kończenia otaczającej sekwencji.</summary>
+/// <param name="Code">Punkt kodowy Unicode lub kod kontrolny przekazany do parsera.</param>
 
   Procedure TTerminalBuffer.ExecuteControl(Code : Cardinal);
     Begin
@@ -1516,6 +1790,9 @@ Implementation
           fGL := 0;
       End;
     End;
+
+/// <summary>Przetwarza punkt kodowy według stanu parsera VT.</summary>
+/// <param name="Code">Punkt kodowy Unicode lub kod kontrolny przekazany do parsera.</param>
 
   Procedure TTerminalBuffer.ProcessCode(Code : Cardinal);
     Begin
@@ -1793,7 +2070,10 @@ Implementation
       Feed(TEncoding.UTF8.GetBytes(Text));
     End;
 
-/// <summary>Reflows primary logical lines and history, preserving grapheme cells, style, links and cursor position.</summary>
+/// <summary>Zmienia geometrię terminala w kolumnach i wierszach.</summary>
+/// <param name="Columns">Liczba kolumn terminala, dodatnia; nie obejmuje historii.</param>
+/// <param name="Rows">Liczba widocznych wierszy terminala, dodatnia.</param>
+/// <exception cref="EArgumentOutOfRangeException">Liczba kolumn lub wierszy nie mieści się w zakresie 1–32767.</exception>
 
   Procedure TTerminalBuffer.Resize(Columns, Rows : Integer);
     Var
@@ -1801,7 +2081,8 @@ Implementation
       NewPending : Boolean;
       TabIndex   : Integer;
 
-      /// <summary>Clip the alternate grid without retaining half of a cut wide glyph.</summary>
+      /// <summary>Zmienia geometrię siatki ekranu alternatywnego i usuwa przecięte szerokie znaki.</summary>
+      /// <param name="Screen">Siatka przekazana przez referencję do zmiany wymiarów bez reflow akapitów.</param>
 
       Procedure ResizeGrid(Var Screen : TTerminalScreen);
         Var
@@ -1819,7 +2100,11 @@ Implementation
           NewScreen := Nil;
         End;
 
-    /// <summary>Rewrap primary text and map both live and DEC-saved cursor positions.</summary>
+    /// <summary>Przebudowuje akapity ekranu głównego i historii do nowej szerokości z mapowaniem kursora.</summary>
+    /// <param name="Screen">Siatka ekranu głównego przekazana przez referencję do zastąpienia po przebudowie akapitów.</param>
+    /// <param name="CursorX">Kolumna kursora przekazana przez referencję; po przebudowie zawiera zmapowaną kolumnę.</param>
+    /// <param name="CursorY">Wiersz kursora przekazany przez referencję; po przebudowie zawiera zmapowany wiersz ekranu.</param>
+    /// <param name="Pending">Stan oczekującego zawinięcia kursora na starej krawędzi siatki.</param>
 
       Procedure Reflow(Var Screen : TTerminalScreen; Var CursorX, CursorY : Integer; Pending : Boolean);
         Var

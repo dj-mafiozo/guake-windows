@@ -1,7 +1,6 @@
 ﻿{$StackFrames On}
-/// <summary>DUnitX verification of terminal tests.</summary>
+/// <summary>Sprawdza emulator, widoki VCL i rzeczywiste procesy ConPTY przez DUnitX.</summary>
 Unit Guake.Terminal.Tests;
-/// <summary>Exercises the actual ConPTY process lifecycle and independently verifies incremental VT behavior.</summary>
 
 Interface
 
@@ -11,166 +10,332 @@ Interface
   Type
 
     [TestFixture]
+    /// <summary>Zestaw regresji emulatora, renderowania i natywnych procesów ConPTY.</summary>
     TTerminalTests = Class
       Private
+        /// <summary>Lista powiadomień przechwytywanych przez test.</summary>
         fNotices : TStringList;
+        /// <summary>Zapisuje nagłówek i treść powiadomienia do późniejszych asercji testu.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
+        /// <param name="Title">Nagłówek powiadomienia przechwytywany przez test.</param>
+        /// <param name="Body">Treść powiadomienia przechwytywana przez test.</param>
         Procedure CaptureNotification(Sender : TObject; Const Title, Body : String);
+        /// <summary>Przechwytuje zdarzenie klawiatury, aby sprawdzić przekazanie i przejęcie skrótu.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
+        /// <param name="Key">Kod klawisza lub znak; zero oznacza przejęcie zdarzenia przez obsługę.</param>
+        /// <param name="Shift">Zestaw aktywnych modyfikatorów i przycisków myszy dla tego zdarzenia.</param>
+        /// <param name="Handled">Flaga przejęcia zdarzenia; ustawienie True zatrzymuje dalszą obsługę.</param>
         Procedure HandleTestShortcut (Sender : TObject; Key : Word; Shift : TShiftState; Var Handled : Boolean);
       Public
+        /// <summary>Sprawdza zachowanie pierwszego znaku i klawiszy specjalnych w terminalu.</summary>
         [Test] Procedure KeyboardInputPreservesFirstCharacterAndSpecialKeys;
+        /// <summary>Sprawdza powrót fokusu i zachowanie widoków po błędzie zmiany sesji.</summary>
         [Test] Procedure MainWindowRestoresTerminalFocusAndPreservesViewsOnFailure;
+        /// <summary>Sprawdza domyślny tryb 1007 i fragmentowaną negocjację niezależną od śledzenia myszy.</summary>
         [Test] Procedure AlternateScrollModeFragmentsAndDefault;
+        /// <summary>Sprawdza kopiowanie przez Insert i wklejenie komendy do rzeczywistego CMD.</summary>
         [Test] Procedure InsertClipboardAliases;
+        /// <summary>Sprawdza zapis katalogu po cd i Set-Location oraz uruchomienie odtworzonej sesji w tej lokalizacji.</summary>
         [Test] Procedure LiveDirectorySurvivesSessionRestore;
+        /// <summary>Sprawdza odczyt katalogu żywego Bash i Zsh uruchomionego przez wrapper.</summary>
         [Test] Procedure GitShellLiveDirectory;
+        /// <summary>Sprawdza zachowanie monitora otwartego okna po przesunięciu myszy na inny ekran.</summary>
         [Test] Procedure OpenTerminalKeepsItsMonitor;
+        /// <summary>Sprawdza odpowiedzi DECREQTPARM oraz zachowanie kursora, atrybutów i zawinięcia.</summary>
         [Test] Procedure TerminalParameterRequestsPreserveState;
+        /// <summary>Sprawdza brak odpowiedzi na raporty DECREPTPARM i nieobsługiwane warianty CSI x.</summary>
         [Test] Procedure TerminalParameterReportsDoNotLoop;
+        /// <summary>Sprawdza puste raporty tytułów bez zmiany stosu, zawartości i zawinięcia.</summary>
         [Test] Procedure TitleQueriesReturnEmptyWithoutChangingState;
+        /// <summary>Sprawdza odrzucanie dodatkowych parametrów i prefiksów zapytań o tytuł.</summary>
         [Test] Procedure TitleQueriesRejectUnsupportedForms;
+        /// <summary>Sprawdza aktualizację raportu DECRQSS poziomego zakresu po zmianie szerokości.</summary>
         [Test] Procedure HorizontalMarginStatusTracksWidth;
+        /// <summary>Sprawdza odrzucanie parametrów w identyfikatorze żądania poziomych marginesów.</summary>
         [Test] Procedure HorizontalMarginStatusRejectsParameters;
+        /// <summary>Sprawdza CTC i wspólne przystanki HT, HTS oraz TBC przy fragmentowanym wejściu.</summary>
         [Test] Procedure CursorTabulationControlSetsAndClearsStops;
+        /// <summary>Sprawdza zachowanie zawinięcia przez CTC, także dla ignorowanych wariantów.</summary>
         [Test] Procedure CursorTabulationControlPreservesPendingWrap;
+        /// <summary>Sprawdza zapis i odtworzenie trybu 1007 oraz jego domyślny stan po resecie.</summary>
         [Test] Procedure AlternateScrollModeSaveRestoreAndReset;
+        /// <summary>Sprawdza niezależną negocjację pikselowego formatu myszy i fragmentowane zapytania.</summary>
         [Test] Procedure PixelMouseFormatFragmentsAndIndependentFlags;
+        /// <summary>Sprawdza zapis, odtworzenie i reset pikselowego formatu myszy.</summary>
         [Test] Procedure PixelMouseFormatSaveRestoreAndReset;
+        /// <summary>Sprawdza negocjację URXVT bez włączania śledzenia i zmiany innych formatów.</summary>
         [Test] Procedure UrxvtMouseFormatFragmentsAndModeQueries;
+        /// <summary>Sprawdza zapis obu wartości URXVT i reset stanu oraz zapisów.</summary>
         [Test] Procedure UrxvtMouseFormatSaveRestoreAndReset;
+        /// <summary>Sprawdza lokalne zaznaczanie historii przy aktywnym raportowaniu myszy aplikacji.</summary>
         [Test] Procedure ScrollbackSelectionWorksWithMouseTracking;
+        /// <summary>Sprawdza niezależny bit X10, jego najniższy priorytet, zapis i reset.</summary>
         [Test] Procedure X10MouseModePrioritySaveRestoreAndReset;
+        /// <summary>Sprawdza fragmentację X10 i raportowanie samych naciśnięć bez modyfikatorów.</summary>
         [Test] Procedure X10MouseModeFragmentsAndReports;
+        /// <summary>Sprawdza wszystkie kombinacje bitów myszy i wybór trybu po wyłączeniu wyższego priorytetu.</summary>
         [Test] Procedure MouseTrackingModesAreIndependentAndPrioritized;
+        /// <summary>Sprawdza zapis i odtworzenie bitów myszy oraz izolację resetów.</summary>
         [Test] Procedure MouseTrackingSaveRestoreFragmentsAndReset;
+        /// <summary>Sprawdza raporty nieobecnych funkcji DEC, fragmentację i brak pętli odpowiedzi.</summary>
         [Test] Procedure DECStatusReportsFragmentsStateAndReplyLoops;
+        /// <summary>Sprawdza numer strony DECXCPR i zachowanie oczekującego zawinięcia.</summary>
         [Test] Procedure ExtendedCursorReportIncludesPageAndPreservesWrap;
+        /// <summary>Sprawdza zachowanie zawinięcia przez HT i CHT na pełnym wierszu.</summary>
         [Test] Procedure ForwardTabsPreservePendingWrapAcrossFragments;
+        /// <summary>Sprawdza anulowanie zawinięcia przez CBT i tabulatory przy wyłączonym DECAWM.</summary>
         [Test] Procedure BackwardTabsCancelWrapAndForwardTabsRespectDisabledAutowrap;
+        /// <summary>Sprawdza historię przy przewijaniu od górnej krawędzi częściowego regionu.</summary>
         [Test] Procedure TopPartialScrollAddsHistoryAndPreservesRows;
+        /// <summary>Sprawdza zamykanie wyłącznie akapitów przeciętych granicą przewijania.</summary>
         [Test] Procedure ScrollBoundariesBreakOnlyDisconnectedWraps;
+        /// <summary>Sprawdza limit historii i brak jej dopisywania na ekranie alternatywnym.</summary>
         [Test] Procedure ScrollHistoryLimitsAndAlternateIsolation;
+        /// <summary>Sprawdza naprawę obu krawędzi szerokiego znaku przy nadpisaniu.</summary>
         [Test] Procedure WideOverwriteRepairsBothBoundaries;
+        /// <summary>Sprawdza umieszczenie szerokiego znaku przy prawej krawędzi bez autowrap.</summary>
         [Test] Procedure WidePrintWithoutAutowrapFitsAtRightEdge;
+        /// <summary>Sprawdza rozszerzenie grafemu i naprawę sąsiedniego szerokiego znaku bez utraty akapitu.</summary>
         [Test] Procedure GraphemeGrowthRepairsNeighbourAndKeepsSoftWrap;
+        /// <summary>Sprawdza działanie IL/DL w regionie i powrót kursora do pierwszej kolumny.</summary>
         [Test] Procedure InsertDeleteLinesRespectRegionAndCarriageReturn;
+        /// <summary>Sprawdza zachowanie zawinięcia przez IL/DL ignorowane poza regionem.</summary>
         [Test] Procedure InsertDeleteLinesPreserveIgnoredWrap;
+        /// <summary>Sprawdza RI we wszystkich wierszach i anulowanie zawinięcia na granicy regionu.</summary>
         [Test] Procedure ReverseIndexClearsWrapAndRespectsRegion;
+        /// <summary>Sprawdza ruch pionowy z wnętrza, ponad i poniżej regionu przy wyłączonym DECOM.</summary>
         [Test] Procedure RelativeVerticalMotionRespectsDirectionalMargins;
+        /// <summary>Sprawdza fragmentowany ruch pionowy przy origin i oczekującym zawinięciu.</summary>
         [Test] Procedure RelativeVerticalMotionOriginFragmentsAndWrap;
+        /// <summary>Sprawdza DA3 przy fragmentacji i zachowanie stanu ekranu.</summary>
         [Test] Procedure TertiaryDeviceAttributesFragmentsAndState;
+        /// <summary>Sprawdza odrzucanie błędnych DA3 i odbitych raportów urządzenia.</summary>
         [Test] Procedure TertiaryDeviceAttributesRejectsMalformedQueriesAndReplyLoops;
+        /// <summary>Sprawdza DECALN przy każdym podziale bajtów i podstawowe atrybuty komórek E.</summary>
         [Test] Procedure AlignmentPatternFragmentsAndBasicCells;
+        /// <summary>Sprawdza zachowanie historii, trybów i nieaktywnego ekranu po DECALN.</summary>
         [Test] Procedure AlignmentPatternPreservesHistoryModesAndPrimaryScreen;
+        /// <summary>Sprawdza odrzucanie innych bajtów pośrednich ESC bez przypadkowego DECALN.</summary>
         [Test] Procedure AlignmentPatternRejectsOtherEscapeIntermediates;
+        /// <summary>Sprawdza REP, wartości domyślne, fragmentację i ograniczenie do pozostałych kolumn.</summary>
         [Test] Procedure RepeatGraphicDefaultsFragmentsAndBoundaries;
+        /// <summary>Sprawdza REP dla Unicode, mapowania zestawów i trybu wstawiania.</summary>
         [Test] Procedure RepeatGraphicUnicodeCharsetsAndInsertMode;
+        /// <summary>Sprawdza pamięć ostatniego znaku REP na granicach poleceń i resetów.</summary>
         [Test] Procedure RepeatGraphicCommandBoundariesAndReset;
+        /// <summary>Sprawdza wstawianie kolumn przecinających szeroki znak i zachowanie atrybutów.</summary>
         [Test] Procedure WideInsertColumnBoundaries;
+        /// <summary>Sprawdza usuwanie i ECH na krawędziach szerokich znaków.</summary>
         [Test] Procedure WideDeleteAndEraseColumnBoundaries;
+        /// <summary>Sprawdza wspólną naprawę granic szerokich znaków w IRM.</summary>
         [Test] Procedure InsertModeUsesAtomicColumnShift;
+        /// <summary>Sprawdza niezmienniki komórek i akapitu po wszystkich pozycjach edycji kolumn.</summary>
         [Test] Procedure ColumnEditingGridInvariantsAndSoftWrap;
+        /// <summary>Sprawdza DECSCA, fragmentację i ochronę przy zapisie kursora.</summary>
         [Test] Procedure CharacterProtectionFragmentsAndCursorSave;
+        /// <summary>Sprawdza kierunki DECSEL/DECSED i zachowanie historii.</summary>
         [Test] Procedure SelectiveEraseDirectionsAndHistory;
+        /// <summary>Sprawdza atomowość chronionych szerokich znaków i ich ochronę po reflow.</summary>
         [Test] Procedure SelectiveEraseWideCellsAndReflow;
+        /// <summary>Sprawdza zachowanie ekranu przez DECSTR i przywrócenie domyślnych trybów.</summary>
         [Test] Procedure SoftResetPreservesContentAndResetsModes;
+        /// <summary>Sprawdza zachowanie tabulatorów, tytułów i ekranu alternatywnego po DECSTR.</summary>
         [Test] Procedure SoftResetPreservesTabsTitlesAndAlternateScreen;
+        /// <summary>Sprawdza fragmentowany DECSTR, zapis kursora i oczekujące zawinięcie.</summary>
         [Test] Procedure SoftResetFragmentsSavedCursorAndPendingWrap;
+        /// <summary>Sprawdza niezależne zapisy trybów DEC przy fragmentacji poleceń.</summary>
         [Test] Procedure PrivateModesSaveRestoreAndFragmentation;
+        /// <summary>Sprawdza skutki odtworzenia origin i izolację zapisów po resecie.</summary>
         [Test] Procedure PrivateModeOriginResetAndIsolation;
+        /// <summary>Sprawdza fragmentację stosu tytułów, zagnieżdżenia i puste nazwy.</summary>
         [Test] Procedure TitleStackFragmentsNestingAndEmptyTitle;
+        /// <summary>Sprawdza limit stosu, reset i współdzielenie tytułów między ekranami.</summary>
         [Test] Procedure TitleStackLimitsResetAndScreenIsolation;
+        /// <summary>Sprawdza DECSCUSR, odczyt stylu, fragmentację i reset.</summary>
         [Test] Procedure CursorStyleParsingQueriesAndReset;
+        /// <summary>Sprawdza piksele kursora, miganie i nadpisanie preferencji przez aplikację.</summary>
         [Test] Procedure CursorStyleRendersAndOverridesPreferences;
+        /// <summary>Sprawdza stały obrys nieaktywnego kursora i unieważnianie bufora obrazu.</summary>
         [Test] Procedure UnfocusedCursorKeepsOutlineAndRefreshesCache;
+        /// <summary>Sprawdza refocus i opóźnione ukrywanie z własnymi dialogami i zewnętrznym oknem.</summary>
         [Test] Procedure RefocusAndLazyHideRespectForeground;
+        /// <summary>Sprawdza łączenie zawiniętych wierszy i mapowanie indeksu UTF-16 komórki.</summary>
         [Test] Procedure LogicalLinesJoinSoftWrapsAndMapCells;
+        /// <summary>Sprawdza użycie poprzedniej kompozycji niezmienionych paneli podziału.</summary>
         [Test] Procedure UnchangedSplitPanesReuseComposition;
+        /// <summary>Sprawdza zgodność pikseli po grupowanym rysowaniu ASCII.</summary>
         [Test] Procedure BatchedAsciiPreservesCellPixels;
+        /// <summary>Sprawdza koszt kompozycji terminala i opóźnienie aktualizacji obrazu.</summary>
         [Test] Procedure TerminalCompositionLatency;
+        /// <summary>Sprawdza zakresy indywidualnych kolorów i ich odtworzenie z sesji.</summary>
         [Test] Procedure TabColorsScopesAndSessionRestore;
+        /// <summary>Sprawdza renderowanie kolorów kart i bezpieczne odroczone zamknięcie.</summary>
         [Test] Procedure TabColorsRenderAndDeferredClose;
+        /// <summary>Sprawdza okresy ignorowania aktywności karty i jej zużycie po wyborze.</summary>
         [Test] Procedure TabActivityHonorsGraceAndSelection;
+        /// <summary>Sprawdza formaty diagnostyki i cytowanie polecenia edytora dla powłok.</summary>
         [Test] Procedure QuickOpenDiagnosticsAndShellQuoting;
+        /// <summary>Sprawdza Quick Open przez Ctrl+klik i menu terminala.</summary>
         [Test] Procedure QuickOpenCtrlClickAndContextMenu;
+        /// <summary>Sprawdza alfę każdego piksela z nieprzezroczystym tekstem oraz kontrolkami.</summary>
         [Test] Procedure PerPixelAlphaComposition;
+        /// <summary>Sprawdza przezroczystość tła i nieprzezroczystość kontrolek okna.</summary>
         [Test] Procedure TerminalBackgroundAlphaAndWindowControls;
+        /// <summary>Sprawdza czasy klatek GIF i usunięcie animowanego tła.</summary>
         [Test] Procedure AnimatedGifBackgroundDelaysAndRemoval;
+        /// <summary>Sprawdza sposób usuwania klatek GIF i skończoną liczbę powtórzeń.</summary>
         [Test] Procedure AnimatedGifDisposalAndFiniteLoop;
+        /// <summary>Sprawdza odczyt i odtworzenie DCS oraz ograniczenia długości żądań.</summary>
         [Test] Procedure DCSStatusStringsRoundTripAndLimits;
+        /// <summary>Sprawdza negocjację numpada aplikacyjnego, raporty i reset trybu.</summary>
         [Test] Procedure ApplicationKeypadModeQueriesAndReset;
+        /// <summary>Sprawdza zgodność DECRQM z rzeczywistymi obsługiwanymi bitami trybów.</summary>
         [Test] Procedure DeviceModeQueriesReflectImplementedState;
+        /// <summary>Sprawdza zachowanie zawinięcia przez raporty i brak pętli odpowiedzi.</summary>
         [Test] Procedure DeviceRepliesPreserveWrapAndRejectReplyLoops;
+        /// <summary>Sprawdza wpływ LNM na LF i położenie kursora.</summary>
         [Test] Procedure NewLineModeControlsLineFeed;
+        /// <summary>Sprawdza dokładne wejście odebrane przez proces ConPTY dla fokusu, klawiatury, myszy i raportów.</summary>
         [Test] Procedure FocusNewLineAndQueryRepliesReachConPTY;
+        /// <summary>Sprawdza atrybut migania po SGR, resecie, odtworzeniu kursora i reflow.</summary>
         [Test] Procedure BlinkSGRStateResetRestoreAndReflow;
+        /// <summary>Sprawdza odświeżanie wyłącznie widocznych wierszy objętych miganiem.</summary>
         [Test] Procedure BlinkOnlyRasterizesAffectedVisibleRows;
+        /// <summary>Sprawdza pomijanie ukrytego tekstu, pustych komórek i niewidocznej historii podczas migania.</summary>
         [Test] Procedure BlinkIgnoresConcealBlankCellsAndOffscreenHistory;
+        /// <summary>Sprawdza rozszerzone atrybuty SGR i ich zapis oraz odtworzenie.</summary>
         [Test] Procedure ExtendedSGRStateAndCursorRestore;
+        /// <summary>Sprawdza dekoracje SGR i ich nieprzezroczyste pokrycie w obrazie z alfą.</summary>
         [Test] Procedure SGRDecorationsRenderWithOpaqueCoverage;
+        /// <summary>Sprawdza przyciemnienie, ukrycie tekstu i przyrostowe odświeżenie atrybutów.</summary>
         [Test] Procedure FaintConcealAndIncrementalAttributeRefresh;
+        /// <summary>Sprawdza wykonanie C0 wewnątrz fragmentowanych ESC, CSI i oznaczeń zestawów.</summary>
         [Test] Procedure C0ControlsInsideFragmentedSequences;
+        /// <summary>Sprawdza odrzucenie zbyt długich CSI i przepełnionych parametrów liczbowych.</summary>
         [Test] Procedure OverlongCSIAndNumericOverflowAreDiscarded;
+        /// <summary>Sprawdza, że przepełnione OSC nie publikuje obciętego tytułu ani odnośnika.</summary>
         [Test] Procedure OverlongOSCDoesNotPublishTruncatedValues;
+        /// <summary>Sprawdza odzyskanie parsera po ESC i zużycie nieobsługiwanych bajtów pośrednich.</summary>
         [Test] Procedure EscapeRecoveryAndIntermediateConsumption;
+        /// <summary>Sprawdza kolory SGR z grupami oddzielonymi dwukropkami i średnikami.</summary>
         [Test] Procedure SGRColonAndSemicolonColors;
+        /// <summary>Sprawdza, że błędne parametry kolorów nie stają się niezależnymi atrybutami SGR.</summary>
         [Test] Procedure SGRInvalidColorsDoNotBecomeAttributes;
+        /// <summary>Sprawdza identyczny stan parsera dla wszystkich podziałów strumienia na fragmenty.</summary>
         [Test] Procedure ParserFragmentationProducesSameState;
+        /// <summary>Sprawdza wspólny zapis CSI s/u i DEC oraz zachowanie jednorazowego zestawu znaków.</summary>
         [Test] Procedure SCOCursorAliasesPreserveSingleShift;
+        /// <summary>Sprawdza ramki DEC, zestaw brytyjski i wybór G0–G3.</summary>
         [Test] Procedure DECGraphicsAndCharacterShifts;
+        /// <summary>Sprawdza fragmentację i anulowanie oznaczania zestawów znaków.</summary>
         [Test] Procedure CharsetDesignationFragmentsAndCancellation;
+        /// <summary>Sprawdza odtworzenie atrybutów, origin, autowrap i zestawów przez DECRC.</summary>
         [Test] Procedure DECCursorRestoresRenditionModesAndCharsets;
+        /// <summary>Sprawdza odtworzenie oczekującego zawinięcia kursora DEC.</summary>
         [Test] Procedure DECCursorPreservesPendingWrap;
+        /// <summary>Sprawdza niezależność zapisów kursora obu ekranów i wariant 1048.</summary>
         [Test] Procedure DECCursorScreenIsolationAnd1048;
+        /// <summary>Sprawdza domyślny zapis kursora DEC i ograniczenie po zmianie geometrii.</summary>
         [Test] Procedure DECCursorDefaultsAndResize;
+        /// <summary>Sprawdza brak przypadkowego wykonania podobnych poleceń dla nieobsługiwanego CSI.</summary>
         [Test] Procedure UnsupportedCSIHasNoAliasedEffects;
+        /// <summary>Sprawdza raportowanie wiersza kursora względem regionu przy DECOM.</summary>
         [Test] Procedure OriginRelativeCursorReports;
+        /// <summary>Sprawdza ustawianie, usuwanie i nawigację między własnymi przystankami tabulacji.</summary>
         [Test] Procedure ProgrammableTabStops;
+        /// <summary>Sprawdza zachowanie tabulatorów przy zmianie szerokości i ich reset.</summary>
         [Test] Procedure TabStopsResizeAndReset;
+        /// <summary>Sprawdza przyrostowe dekodowanie Unicode i sekwencji CSI.</summary>
         [Test] Procedure IncrementalUnicodeAndCSI;
+        /// <summary>Sprawdza rodziny ZWJ, flagi, keycap, odcienie skóry i znaki łączące przy podziale UTF-8.</summary>
         [Test] Procedure ExtendedGraphemesAcrossByteFragments;
+        /// <summary>Sprawdza historię, atrybuty i kursor podczas wielokrotnego reflow.</summary>
         [Test] Procedure ReflowPreservesHistoryStylesAndCursor;
+        /// <summary>Sprawdza skalarne tytuły YAML i uruchomienie polecenia JSON dopiero po kliknięciu.</summary>
         [Test] Procedure ProjectYamlAndCustomCommandMenu;
+        /// <summary>Sprawdza odtworzenie przy starcie, autosave i kolejkę powiadomień.</summary>
         [Test] Procedure StartupRestoreAutosaveAndNotifications;
+        /// <summary>Sprawdza hooki, izolowany autostart HKCU i jednokrotne zużycie dzwonka.</summary>
         [Test] Procedure NativeHooksAutostartAndBell;
+        /// <summary>Sprawdza ochronę stylów okna zastępczego przed pojawieniem się na pasku zadań.</summary>
         [Test] Procedure TrayOnlyStyleRejectsVclMutation;
+        /// <summary>Sprawdza odnośniki OSC 8, wyszukiwanie WWW i kierunkowy wybór paneli.</summary>
         [Test] Procedure HyperlinksSearchAndDirectionalPanes;
+        /// <summary>Sprawdza zapis drzewa sesji i zachowanie istniejących kart po błędzie odtworzenia.</summary>
         [Test] Procedure SessionTreeRoundTripAndFailedRestore;
+        /// <summary>Sprawdza powrót z ekranu alternatywnego do zawartości głównej po zmianie rozmiaru.</summary>
         [Test] Procedure AlternateScreenRestoresPrimary;
+        /// <summary>Sprawdza zamknięcie połączenia historii po ED 1 dla ASCII i wypełnienia CJK.</summary>
         [Test] Procedure EraseAboveBreaksHistoryParagraph;
+        /// <summary>Sprawdza zachowanie akapitu przez ECH na prawej krawędzi podczas kopiowania i reflow.</summary>
         [Test] Procedure EraseCharactersPreservesLogicalWrap;
+        /// <summary>Sprawdza zamianę wypełnienia CJK na spację bez rozdzielenia akapitu.</summary>
         [Test] Procedure EraseCharactersReplacesWideWrapPadding;
+        /// <summary>Sprawdza zachowanie pełnego wiersza i oczekującego zawinięcia przez EL 0.</summary>
         [Test] Procedure EraseToEndPreservesPendingWrap;
+        /// <summary>Sprawdza anulowanie zawinięcia przez pozostałe kasowania i jawny ruch kursora.</summary>
         [Test] Procedure OtherLineErasesCancelPendingWrap;
+        /// <summary>Sprawdza, że ED 1 na alternatywnym ekranie nie zmienia ukrytej historii głównej.</summary>
         [Test] Procedure EraseAboveAlternateKeepsPrimaryHistory;
+        /// <summary>Sprawdza usunięcie przeciętych znaków CJK i emoji przy przycięciu do 1–4 kolumn.</summary>
         [Test] Procedure AlternateResizeClearsCutWideCharacters;
+        /// <summary>Sprawdza zachowanie całych szerokich znaków i kolorów przy prawej krawędzi.</summary>
         [Test] Procedure AlternateResizePreservesCompleteWideCharacters;
+        /// <summary>Sprawdza, że zapisany kursor nie wraca do przyciętego obszaru po ponownym poszerzeniu.</summary>
         [Test] Procedure AlternateSavedCursorStaysInsideResizedGrid;
+        /// <summary>Sprawdza anulowanie nieaktualnego zawinięcia i zachowanie go przy zmianie samej wysokości.</summary>
         [Test] Procedure AlternateSavedWrapTracksTheGridEdge;
+        /// <summary>Sprawdza zachowanie pełnego wiersza głównego po powrocie przez 47, 1047 i 1049.</summary>
         [Test] Procedure PrimaryPendingWrapSurvivesAlternateScreen;
+        /// <summary>Sprawdza mapowanie zawinięcia ukrytego ekranu głównego podczas reflow.</summary>
         [Test] Procedure PrimaryPendingWrapReflowsWhileAlternate;
+        /// <summary>Sprawdza mapowanie zapisu DECSC i powrotu 1049 do nowej szerokości.</summary>
         [Test] Procedure SavedPrimaryCursorReflowsAcrossScreens;
+        /// <summary>Sprawdza zachowanie atrybutów i zestawów zapisanego kursora po reflow.</summary>
         [Test] Procedure SavedPrimaryCursorKeepsAttributesAfterReflow;
+        /// <summary>Sprawdza kolory, położenie kursora i odpowiedzi urządzenia.</summary>
         [Test] Procedure ColorsCursorAndDeviceResponses;
+        /// <summary>Sprawdza historię i przewijanie ograniczone marginesami.</summary>
         [Test] Procedure ScrollbackAndMargins;
+        /// <summary>Sprawdza komórki szerokich grafemów i znaków łączących.</summary>
         [Test] Procedure WideAndCombiningCells;
+        /// <summary>Sprawdza zachowanie tekstu po zmianie rozmiaru bufora.</summary>
         [Test] Procedure ResizePreservesContent;
+        /// <summary>Sprawdza środowisko, katalog i kod zakończenia rzeczywistego CMD.</summary>
         [Test] Procedure CmdEnvironmentDirectoryAndExitCode;
+        /// <summary>Sprawdza interaktywny proces PowerShell przez ConPTY.</summary>
         [Test] Procedure InteractivePowerShell;
+        /// <summary>Sprawdza interaktywny proces Bash przez ConPTY.</summary>
         [Test] Procedure InteractiveBash;
+        /// <summary>Sprawdza interaktywny proces Zsh przez ConPTY.</summary>
         [Test] Procedure InteractiveZsh;
+        /// <summary>Sprawdza zamknięcie procesu przy nieopróżnionym wyjściu ConPTY.</summary>
         [Test] Procedure ShutdownWithUndrainedOutput;
+        /// <summary>Sprawdza brak wycieku uchwytów po błędzie uruchomienia powłoki.</summary>
         [Test] Procedure FailedStartDoesNotLeakHandles;
+        /// <summary>Sprawdza tworzenie kart, podziały i zachowanie układu po błędzie procesu.</summary>
         [Test] Procedure ControllerTabsSplitsAndFailure;
+        /// <summary>Sprawdza parsowanie i dopasowanie akceleratorów Windows.</summary>
         [Test] Procedure WindowsAccelerators;
+        /// <summary>Sprawdza domyślne kolory tekstu po wyzerowaniu atrybutów promptu.</summary>
         [Test] Procedure DefaultColorsAfterPromptReset;
+        /// <summary>Sprawdza obsługę możliwości terminala przez rzeczywiste Zsh.</summary>
         [Test] Procedure ZshUsesTerminalCapabilities;
+        /// <summary>Sprawdza brak ponownego rysowania niezmienionego terminala.</summary>
         [Test] Procedure IdleTerminalDoesNotRepaint;
+        /// <summary>Sprawdza menu terminala i kart oraz wybór po stałym identyfikatorze.</summary>
         [Test] Procedure ReferenceMenusAndTabChooser;
+        /// <summary>Sprawdza cztery układy obrazu tła i jego usunięcie.</summary>
         [Test] Procedure BackgroundImageLayoutsAndRemoval;
+        /// <summary>Sprawdza dynamiczne ramki DFM terminali i podziałów z rzeczywistymi sesjami CMD.</summary>
         [Test] Procedure MainWindowCreatesTerminalAndSplitFrames;
+        /// <summary>Sprawdza uruchomienie terminala mimo zajętego skrótu globalnego.</summary>
         [Test] Procedure OccupiedGlobalShortcutDoesNotStopTerminal;
+        /// <summary>Sprawdza cykle pełnego ekranu, przewijanie, alfę i rozróżnienie kliknięcia od zaznaczania.</summary>
         [Test] Procedure FullscreenScrollOpacityAndMouseSelection;
+        /// <summary>Sprawdza środowisko Git SDK i kod zakończenia wrappera Zsh.</summary>
         [Test] Procedure GitZshEnvironmentAndExitStatus;
+        /// <summary>Sprawdza odwracanie animacji i stały rozmiar terminala podczas jej przebiegu.</summary>
         [Test] Procedure DropDownAnimationReversesAndKeepsTerminalSize;
     End;
 
@@ -213,7 +378,7 @@ Implementation
         Handled := True;
     End;
 
-/// <summary>Verifies keyboard suppression reset, Shift+Tab, Ctrl+Space, Alt+char, CompatDelete, DSR ordering and exited-session safety.</summary>
+/// <summary>Sprawdza zachowanie pierwszego znaku i klawiszy specjalnych w terminalu.</summary>
 
   Procedure TTerminalTests.KeyboardInputPreservesFirstCharacterAndSpecialKeys;
     Var
@@ -386,7 +551,7 @@ Implementation
       End;
     End;
 
-/// <summary>Verifies tabBar cannot steal focus, frmMain forwards stray keystrokes, failed NewTab keeps views and NewTabCwd works.</summary>
+/// <summary>Sprawdza powrót fokusu i zachowanie widoków po błędzie zmiany sesji.</summary>
 
   Procedure TTerminalTests.MainWindowRestoresTerminalFocusAndPreservesViewsOnFailure;
     Var
@@ -490,9 +655,7 @@ Implementation
       End;
     End;
 
-/// <summary>Checks the VTE-compatible enabled default and fragmented negotiation independent of tracking and screen selection.</summary>
-
-/// <summary>CTC shares programmed stops with HT/HTS/TBC and survives fragmented input.</summary>
+/// <summary>Sprawdza CTC i wspólne przystanki HT, HTS oraz TBC przy fragmentowanym wejściu.</summary>
 
   Procedure TTerminalTests.CursorTabulationControlSetsAndClearsStops;
     Var
@@ -523,7 +686,7 @@ Implementation
         End;
     End;
 
-/// <summary>CTC does not move the cursor or cancel deferred wrapping, including ignored options.</summary>
+/// <summary>Sprawdza zachowanie zawinięcia przez CTC, także dla ignorowanych wariantów.</summary>
 
   Procedure TTerminalTests.CursorTabulationControlPreservesPendingWrap;
     Var
@@ -548,7 +711,7 @@ Implementation
         End;
     End;
 
-/// <summary>DECRQSS s reports the full width while preserving deferred wrap.</summary>
+/// <summary>Sprawdza aktualizację raportu DECRQSS poziomego zakresu po zmianie szerokości.</summary>
 
   Procedure TTerminalTests.HorizontalMarginStatusTracksWidth;
     Var
@@ -575,7 +738,7 @@ Implementation
       End;
     End;
 
-/// <summary>Reject parameterized or unsupported horizontal-margin status identifiers.</summary>
+/// <summary>Sprawdza odrzucanie parametrów w identyfikatorze żądania poziomych marginesów.</summary>
 
   Procedure TTerminalTests.HorizontalMarginStatusRejectsParameters;
     Var
@@ -597,7 +760,7 @@ Implementation
       End;
     End;
 
-/// <summary>Window/icon title queries return empty OSC replies and preserve title stack and wrap.</summary>
+/// <summary>Sprawdza puste raporty tytułów bez zmiany stosu, zawartości i zawinięcia.</summary>
 
   Procedure TTerminalTests.TitleQueriesReturnEmptyWithoutChangingState;
     Var
@@ -624,7 +787,7 @@ Implementation
       End;
     End;
 
-/// <summary>Extra parameters and private prefixes cannot become title queries.</summary>
+/// <summary>Sprawdza odrzucanie dodatkowych parametrów i prefiksów zapytań o tytuł.</summary>
 
   Procedure TTerminalTests.TitleQueriesRejectUnsupportedForms;
     Var
@@ -647,7 +810,7 @@ Implementation
       End;
     End;
 
-/// <summary>DECREQTPARM replies for default, zero and one preserve cursor, rendition and deferred wrap.</summary>
+/// <summary>Sprawdza odpowiedzi DECREQTPARM oraz zachowanie kursora, atrybutów i zawinięcia.</summary>
 
   Procedure TTerminalTests.TerminalParameterRequestsPreserveState;
     Var
@@ -680,7 +843,7 @@ Implementation
         End;
     End;
 
-/// <summary>Reports, unsupported parameters and WYSE-shaped commands cannot trigger reply loops.</summary>
+/// <summary>Sprawdza brak odpowiedzi na raporty DECREPTPARM i nieobsługiwane warianty CSI x.</summary>
 
   Procedure TTerminalTests.TerminalParameterReportsDoNotLoop;
     Var
@@ -702,7 +865,7 @@ Implementation
       End;
     End;
 
-/// <summary>Insert aliases use the selection and paste into a live CMD process.</summary>
+/// <summary>Sprawdza kopiowanie przez Insert i wklejenie komendy do rzeczywistego CMD.</summary>
 
   Procedure TTerminalTests.InsertClipboardAliases;
     Var
@@ -763,7 +926,7 @@ Implementation
       End;
     End;
 
-/// <summary>Save/restore uses the directory reached by cd/Set-Location, including spaces and plus signs.</summary>
+/// <summary>Sprawdza zapis katalogu po cd i Set-Location oraz uruchomienie odtworzonej sesji w tej lokalizacji.</summary>
 
   Procedure TTerminalTests.LiveDirectorySurvivesSessionRestore;
     Var
@@ -811,7 +974,12 @@ Implementation
       End;
     End;
 
-/// <summary>Git SDK Bash and wrapper-launched Zsh expose their live filesystem directory.</summary>
+/// <summary>Udostępnia WinAPI odczyt końcowej ścieżki pliku na podstawie uchwytu.</summary>
+/// <param name="Handle">Pożyczony uchwyt otwartego pliku lub katalogu.</param>
+/// <param name="Path">Bufor wynikowy UTF-16 na końcową ścieżkę.</param>
+/// <param name="Size">Pojemność bufora Path w znakach UTF-16.</param>
+/// <param name="Flags">Flagi wyboru formatu ścieżki WinAPI.</param>
+/// <returns>Liczba zapisanych lub wymaganych znaków; zero oznacza błąd odczytywany przez GetLastError.</returns>
 
   Function FinalPathName(Handle : THandle; Path : PWideChar; Size, Flags : DWORD) : DWORD; Stdcall; External 'kernel32.dll' Name 'GetFinalPathNameByHandleW';
 
@@ -887,7 +1055,7 @@ Implementation
       End;
     End;
 
-/// <summary>Applying settings to a visible dropdown does not follow the cursor to another monitor.</summary>
+/// <summary>Sprawdza zachowanie monitora otwartego okna po przesunięciu myszy na inny ekran.</summary>
 
   Procedure TTerminalTests.OpenTerminalKeepsItsMonitor;
     Var
@@ -952,7 +1120,7 @@ Implementation
       End;
     End;
 
-/// <summary>Checks alternate-scroll saved values and enabled defaults restored by both reset forms.</summary>
+/// <summary>Sprawdza zapis i odtworzenie trybu 1007 oraz jego domyślny stan po resecie.</summary>
 
   Procedure TTerminalTests.AlternateScrollModeSaveRestoreAndReset;
     Var
@@ -973,7 +1141,7 @@ Implementation
       End;
     End;
 
-/// <summary>Checks independent pixel encoding negotiation and fragmented mode queries without enabling tracking.</summary>
+/// <summary>Sprawdza niezależną negocjację pikselowego formatu myszy i fragmentowane zapytania.</summary>
 
   Procedure TTerminalTests.PixelMouseFormatFragmentsAndIndependentFlags;
     Var
@@ -1002,7 +1170,7 @@ Implementation
       End;
     End;
 
-/// <summary>Exercises pixel mode save/restore values and hard/soft reset without reviving saved state.</summary>
+/// <summary>Sprawdza zapis, odtworzenie i reset pikselowego formatu myszy.</summary>
 
   Procedure TTerminalTests.PixelMouseFormatSaveRestoreAndReset;
     Var
@@ -1024,7 +1192,7 @@ Implementation
       End;
     End;
 
-/// <summary>Checks independent URXVT encoding negotiation without enabling tracking or altering other formats.</summary>
+/// <summary>Sprawdza negocjację URXVT bez włączania śledzenia i zmiany innych formatów.</summary>
 
   Procedure TTerminalTests.UrxvtMouseFormatFragmentsAndModeQueries;
     Var
@@ -1056,7 +1224,7 @@ Implementation
       End;
     End;
 
-/// <summary>Exercises URXVT true/false save values and reset of both negotiated and saved state.</summary>
+/// <summary>Sprawdza zapis obu wartości URXVT i reset stanu oraz zapisów.</summary>
 
   Procedure TTerminalTests.UrxvtMouseFormatSaveRestoreAndReset;
     Var
@@ -1078,7 +1246,7 @@ Implementation
       End;
     End;
 
-/// <summary>History clicks and double-clicks stay local even with application tracking, including a drag crossing into the screen.</summary>
+/// <summary>Sprawdza lokalne zaznaczanie historii przy aktywnym raportowaniu myszy aplikacji.</summary>
 
   Procedure TTerminalTests.ScrollbackSelectionWorksWithMouseTracking;
     Var
@@ -1139,7 +1307,7 @@ Implementation
       End;
     End;
 
-/// <summary>Checks X10 as the lowest independent tracking bit, with saved values and reset.</summary>
+/// <summary>Sprawdza niezależny bit X10, jego najniższy priorytet, zapis i reset.</summary>
 
   Procedure TTerminalTests.X10MouseModePrioritySaveRestoreAndReset;
     Var
@@ -1170,7 +1338,7 @@ Implementation
       End;
     End;
 
-/// <summary>Verifies fragmented X10 negotiation and independent mode queries.</summary>
+/// <summary>Sprawdza fragmentację X10 i raportowanie samych naciśnięć bez modyfikatorów.</summary>
 
   Procedure TTerminalTests.X10MouseModeFragmentsAndReports;
     Var
@@ -1196,7 +1364,7 @@ Implementation
       End;
     End;
 
-/// <summary>Checks every combination of supported mouse modes, independent DECRQM bits and priority fallback.</summary>
+/// <summary>Sprawdza wszystkie kombinacje bitów myszy i wybór trybu po wyłączeniu wyższego priorytetu.</summary>
 
   Procedure TTerminalTests.MouseTrackingModesAreIndependentAndPrioritized;
     Const
@@ -1249,7 +1417,7 @@ Implementation
       End;
     End;
 
-/// <summary>Exercises saved mouse mode bits across fragmented commands, priority changes and soft/hard reset.</summary>
+/// <summary>Sprawdza zapis i odtworzenie bitów myszy oraz izolację resetów.</summary>
 
   Procedure TTerminalTests.MouseTrackingSaveRestoreFragmentsAndReset;
     Var
@@ -1286,7 +1454,7 @@ Implementation
       End;
     End;
 
-/// <summary>Checks absent DEC facilities, fragmented requests, reply-loop rejection and unchanged pending wrap.</summary>
+/// <summary>Sprawdza raporty nieobecnych funkcji DEC, fragmentację i brak pętli odpowiedzi.</summary>
 
   Procedure TTerminalTests.DECStatusReportsFragmentsStateAndReplyLoops;
     Const
@@ -1327,7 +1495,7 @@ Implementation
       End;
     End;
 
-/// <summary>Verifies the page-one field in DECXCPR, including DECOM and pending wrap, without changing standard CPR.</summary>
+/// <summary>Sprawdza numer strony DECXCPR i zachowanie oczekującego zawinięcia.</summary>
 
   Procedure TTerminalTests.ExtendedCursorReportIncludesPageAndPreservesWrap;
     Var
@@ -1356,7 +1524,7 @@ Implementation
       End;
     End;
 
-/// <summary>HT and CHT cannot discard pending wrap at a full row, including with a programmed final-column stop.</summary>
+/// <summary>Sprawdza zachowanie zawinięcia przez HT i CHT na pełnym wierszu.</summary>
 
   Procedure TTerminalTests.ForwardTabsPreservePendingWrapAcrossFragments;
     Const
@@ -1392,7 +1560,7 @@ Implementation
       End;
     End;
 
-/// <summary>Backward tab clears pending wrap; forward tabs do not invent wrapping when DECAWM is disabled.</summary>
+/// <summary>Sprawdza anulowanie zawinięcia przez CBT i tabulatory przy wyłączonym DECAWM.</summary>
 
   Procedure TTerminalTests.BackwardTabsCancelWrapAndForwardTabsRespectDisabledAutowrap;
     Var
@@ -1426,7 +1594,7 @@ Implementation
       End;
     End;
 
-/// <summary>A region starting at row zero appends scrolled-out rows to history even with a partial bottom margin.</summary>
+/// <summary>Sprawdza historię przy przewijaniu od górnej krawędzi częściowego regionu.</summary>
 
   Procedure TTerminalTests.TopPartialScrollAddsHistoryAndPreservesRows;
     Var
@@ -1457,7 +1625,7 @@ Implementation
       End;
     End;
 
-/// <summary>Partial-region scrolling breaks new boundaries while full-screen upward scrolling retains logical lines.</summary>
+/// <summary>Sprawdza zamykanie wyłącznie akapitów przeciętych granicą przewijania.</summary>
 
   Procedure TTerminalTests.ScrollBoundariesBreakOnlyDisconnectedWraps;
     Var
@@ -1488,7 +1656,7 @@ Implementation
       End;
     End;
 
-/// <summary>Checks bounded/disabled history and absence of alternate-screen history for a top partial region.</summary>
+/// <summary>Sprawdza limit historii i brak jej dopisywania na ekranie alternatywnym.</summary>
 
   Procedure TTerminalTests.ScrollHistoryLimitsAndAlternateIsolation;
     Var
@@ -1522,7 +1690,7 @@ Implementation
       End;
     End;
 
-/// <summary>Overwriting two columns repairs both intersected old glyphs and preserves the row wrap marker.</summary>
+/// <summary>Sprawdza naprawę obu krawędzi szerokiego znaku przy nadpisaniu.</summary>
 
   Procedure TTerminalTests.WideOverwriteRepairsBothBoundaries;
     Var
@@ -1549,7 +1717,7 @@ Implementation
       End;
     End;
 
-/// <summary>With DECAWM disabled, a wide glyph retreats to fit instead of leaving a truncated lead cell.</summary>
+/// <summary>Sprawdza umieszczenie szerokiego znaku przy prawej krawędzi bez autowrap.</summary>
 
   Procedure TTerminalTests.WidePrintWithoutAutowrapFitsAtRightEdge;
     Var
@@ -1583,7 +1751,7 @@ Implementation
       End;
     End;
 
-/// <summary>Emoji presentation growth removes a displaced wide neighbour and ordinary overwrite retains soft wrap.</summary>
+/// <summary>Sprawdza rozszerzenie grafemu i naprawę sąsiedniego szerokiego znaku bez utraty akapitu.</summary>
 
   Procedure TTerminalTests.GraphemeGrowthRepairsNeighbourAndKeepsSoftWrap;
     Var
@@ -1609,7 +1777,7 @@ Implementation
       End;
     End;
 
-/// <summary>Verifies IL/DL row movement, unchanged rows outside the region and carriage return only on execution.</summary>
+/// <summary>Sprawdza działanie IL/DL w regionie i powrót kursora do pierwszej kolumny.</summary>
 
   Procedure TTerminalTests.InsertDeleteLinesRespectRegionAndCarriageReturn;
     Var
@@ -1662,7 +1830,7 @@ Implementation
       End;
     End;
 
-/// <summary>Checks pending wrap for ignored IL/DL and first-column output for executed edits.</summary>
+/// <summary>Sprawdza zachowanie zawinięcia przez IL/DL ignorowane poza regionem.</summary>
 
   Procedure TTerminalTests.InsertDeleteLinesPreserveIgnoredWrap;
     Var
@@ -1691,7 +1859,7 @@ Implementation
       End;
     End;
 
-/// <summary>Exercises RI at all rows, fragmented escape input and pending wrap at and away from the top margin.</summary>
+/// <summary>Sprawdza RI we wszystkich wierszach i anulowanie zawinięcia na granicy regionu.</summary>
 
   Procedure TTerminalTests.ReverseIndexClearsWrapAndRespectsRegion;
     Var
@@ -1728,7 +1896,7 @@ Implementation
       End;
     End;
 
-/// <summary>Checks relative vertical motion from inside, above and below a scrolling region without DECOM.</summary>
+/// <summary>Sprawdza ruch pionowy z wnętrza, ponad i poniżej regionu przy wyłączonym DECOM.</summary>
 
   Procedure TTerminalTests.RelativeVerticalMotionRespectsDirectionalMargins;
     Const
@@ -1787,7 +1955,7 @@ Implementation
       End;
     End;
 
-/// <summary>Verifies fragmented motion, DECOM, default counts and cancellation of pending wrap.</summary>
+/// <summary>Sprawdza fragmentowany ruch pionowy przy origin i oczekującym zawinięciu.</summary>
 
   Procedure TTerminalTests.RelativeVerticalMotionOriginFragmentsAndWrap;
     Var
@@ -1834,7 +2002,7 @@ Implementation
       End;
     End;
 
-/// <summary>Verifies DA3 at every byte split without changing cells, rendition, cursor or pending wrap.</summary>
+/// <summary>Sprawdza DA3 przy fragmentacji i zachowanie stanu ekranu.</summary>
 
   Procedure TTerminalTests.TertiaryDeviceAttributesFragmentsAndState;
     Var
@@ -1870,7 +2038,7 @@ Implementation
       End;
     End;
 
-/// <summary>Rejects other prefixed commands and invalid DA3 parameters, and consumes reflected DCS replies.</summary>
+/// <summary>Sprawdza odrzucanie błędnych DA3 i odbitych raportów urządzenia.</summary>
 
   Procedure TTerminalTests.TertiaryDeviceAttributesRejectsMalformedQueriesAndReplyLoops;
     Const
@@ -1902,7 +2070,7 @@ Implementation
       End;
     End;
 
-/// <summary>Exercises exact DECALN at every byte split, with basic cells and cursor/margin reset.</summary>
+/// <summary>Sprawdza DECALN przy każdym podziale bajtów i podstawowe atrybuty komórek E.</summary>
 
   Procedure TTerminalTests.AlignmentPatternFragmentsAndBasicCells;
     Var
@@ -1947,7 +2115,7 @@ Implementation
       End;
     End;
 
-/// <summary>Checks that DECALN does not reset input modes, history, tab stops, saved cursor or the inactive screen.</summary>
+/// <summary>Sprawdza zachowanie historii, trybów i nieaktywnego ekranu po DECALN.</summary>
 
   Procedure TTerminalTests.AlignmentPatternPreservesHistoryModesAndPrimaryScreen;
     Var
@@ -1980,7 +2148,7 @@ Implementation
       End;
     End;
 
-/// <summary>Rejects other ESC intermediates, excessive intermediate data and cancelled patterns without aliased effects.</summary>
+/// <summary>Sprawdza odrzucanie innych bajtów pośrednich ESC bez przypadkowego DECALN.</summary>
 
   Procedure TTerminalTests.AlignmentPatternRejectsOtherEscapeIntermediates;
     Const
@@ -2010,7 +2178,7 @@ Implementation
       End;
     End;
 
-/// <summary>Exercises REP defaults, fragmented input, column limits and pending autowrap.</summary>
+/// <summary>Sprawdza REP, wartości domyślne, fragmentację i ograniczenie do pozostałych kolumn.</summary>
 
   Procedure TTerminalTests.RepeatGraphicDefaultsFragmentsAndBoundaries;
     Var
@@ -2052,7 +2220,7 @@ Implementation
       End;
     End;
 
-/// <summary>Repeats Unicode spacing characters through normal insertion, preserving DEC mapping and attributes.</summary>
+/// <summary>Sprawdza REP dla Unicode, mapowania zestawów i trybu wstawiania.</summary>
 
   Procedure TTerminalTests.RepeatGraphicUnicodeCharsetsAndInsertMode;
     Var
@@ -2087,7 +2255,7 @@ Implementation
       End;
     End;
 
-/// <summary>Checks command boundaries, ignored NUL/DEL, malformed REP and reset isolation.</summary>
+/// <summary>Sprawdza pamięć ostatniego znaku REP na granicach poleceń i resetów.</summary>
 
   Procedure TTerminalTests.RepeatGraphicCommandBoundariesAndReset;
     Const
@@ -2262,9 +2430,7 @@ Implementation
       End;
     End;
 
-/// <summary>Soft wraps preserve UTF-16 hit positions; explicit newlines remain separate.</summary>
-
-/// <summary>Insertion repairs an intersected wide glyph and preserves moved cell attributes.</summary>
+/// <summary>Sprawdza wstawianie kolumn przecinających szeroki znak i zachowanie atrybutów.</summary>
 
   Procedure TTerminalTests.WideInsertColumnBoundaries;
     Var
@@ -2292,7 +2458,7 @@ Implementation
       End;
     End;
 
-/// <summary>Deletion and ECH remove split wide characters while retaining their column-count semantics.</summary>
+/// <summary>Sprawdza usuwanie i ECH na krawędziach szerokich znaków.</summary>
 
   Procedure TTerminalTests.WideDeleteAndEraseColumnBoundaries;
     Var
@@ -2318,7 +2484,7 @@ Implementation
       End;
     End;
 
-/// <summary>IRM uses the same boundary repair for narrow and wide inserted graphemes.</summary>
+/// <summary>Sprawdza wspólną naprawę granic szerokich znaków w IRM.</summary>
 
   Procedure TTerminalTests.InsertModeUsesAtomicColumnShift;
     Var
@@ -2341,7 +2507,7 @@ Implementation
       End;
     End;
 
-/// <summary>Exercises every edit position/count in mixed-width rows and keeps wrap metadata on the row edge.</summary>
+/// <summary>Sprawdza niezmienniki komórek i akapitu po wszystkich pozycjach edycji kolumn.</summary>
 
   Procedure TTerminalTests.ColumnEditingGridInvariantsAndSoftWrap;
     Var
@@ -2389,7 +2555,7 @@ Implementation
       End;
     End;
 
-/// <summary>Protection is independent of SGR and retained by DEC cursor save.</summary>
+/// <summary>Sprawdza DECSCA, fragmentację i ochronę przy zapisie kursora.</summary>
 
   Procedure TTerminalTests.CharacterProtectionFragmentsAndCursorSave;
     Var
@@ -2424,7 +2590,7 @@ Implementation
       End;
     End;
 
-/// <summary>Selective ED/EL retain protected cells in all directions and do not delete history.</summary>
+/// <summary>Sprawdza kierunki DECSEL/DECSED i zachowanie historii.</summary>
 
   Procedure TTerminalTests.SelectiveEraseDirectionsAndHistory;
     Var
@@ -2481,7 +2647,7 @@ Implementation
       End;
     End;
 
-/// <summary>Erasure keeps wide characters atomic, and protection survives reflow.</summary>
+/// <summary>Sprawdza atomowość chronionych szerokich znaków i ich ochronę po reflow.</summary>
 
   Procedure TTerminalTests.SelectiveEraseWideCellsAndReflow;
     Var
@@ -2513,7 +2679,7 @@ Implementation
       End;
     End;
 
-/// <summary>DECSTR preserves screen/history/coordinates but restores default modes and future-cell attributes.</summary>
+/// <summary>Sprawdza zachowanie ekranu przez DECSTR i przywrócenie domyślnych trybów.</summary>
 
   Procedure TTerminalTests.SoftResetPreservesContentAndResetsModes;
     Var
@@ -2559,7 +2725,7 @@ Implementation
       End;
     End;
 
-/// <summary>Soft reset keeps custom tabs and title history, stays in alternate screen and preserves primary contents.</summary>
+/// <summary>Sprawdza zachowanie tabulatorów, tytułów i ekranu alternatywnego po DECSTR.</summary>
 
   Procedure TTerminalTests.SoftResetPreservesTabsTitlesAndAlternateScreen;
     Var
@@ -2594,7 +2760,7 @@ Implementation
       End;
     End;
 
-/// <summary>Recognizes fragmented DECSTR, rejects lookalikes and retains VTE-style pending wrap.</summary>
+/// <summary>Sprawdza fragmentowany DECSTR, zapis kursora i oczekujące zawinięcie.</summary>
 
   Procedure TTerminalTests.SoftResetFragmentsSavedCursorAndPendingWrap;
     Var
@@ -2629,7 +2795,7 @@ Implementation
       End;
     End;
 
-/// <summary>Private mode caches preserve independent true/false values and work across input fragments.</summary>
+/// <summary>Sprawdza niezależne zapisy trybów DEC przy fragmentacji poleceń.</summary>
 
   Procedure TTerminalTests.PrivateModesSaveRestoreAndFragmentation;
     Var
@@ -2666,7 +2832,7 @@ Implementation
       End;
     End;
 
-/// <summary>Restored origin mode homes within current margins; RIS clears caches and buffers remain independent.</summary>
+/// <summary>Sprawdza skutki odtworzenia origin i izolację zapisów po resecie.</summary>
 
   Procedure TTerminalTests.PrivateModeOriginResetAndIsolation;
     Var
@@ -2701,7 +2867,7 @@ Implementation
       End;
     End;
 
-/// <summary>Exercises title stack fragmentation, nesting and empty values without changing screen state.</summary>
+/// <summary>Sprawdza fragmentację stosu tytułów, zagnieżdżenia i puste nazwy.</summary>
 
   Procedure TTerminalTests.TitleStackFragmentsNestingAndEmptyTitle;
     Var
@@ -2739,7 +2905,7 @@ Implementation
       End;
     End;
 
-/// <summary>Bounds retained titles and verifies reset, screen sharing and ignored icon/indexed operations.</summary>
+/// <summary>Sprawdza limit stosu, reset i współdzielenie tytułów między ekranami.</summary>
 
   Procedure TTerminalTests.TitleStackLimitsResetAndScreenIsolation;
     Var
@@ -2780,7 +2946,7 @@ Implementation
       End;
     End;
 
-/// <summary>DECSCUSR preserves content and pending wrap, accepts fragments and reports the stored VTE style.</summary>
+/// <summary>Sprawdza DECSCUSR, odczyt stylu, fragmentację i reset.</summary>
 
   Procedure TTerminalTests.CursorStyleParsingQueriesAndReset;
     Var
@@ -2829,7 +2995,7 @@ Implementation
       End;
     End;
 
-/// <summary>Checks actual cursor pixels and cache invalidation, deterministic blink phases and preference fallback.</summary>
+/// <summary>Sprawdza piksele kursora, miganie i nadpisanie preferencji przez aplikację.</summary>
 
   Procedure TTerminalTests.CursorStyleRendersAndOverridesPreferences;
     Var
@@ -2915,7 +3081,7 @@ Implementation
       End;
     End;
 
-/// <summary>Verifies steady inactive cursors, wide block outlines, focus cache transitions and DECTCEM.</summary>
+/// <summary>Sprawdza stały obrys nieaktywnego kursora i unieważnianie bufora obrazu.</summary>
 
   Procedure TTerminalTests.UnfocusedCursorKeepsOutlineAndRefreshesCache;
     Var
@@ -2998,7 +3164,7 @@ Implementation
       End;
     End;
 
-/// <summary>Uses a separate native foreground process to verify activation, deferred hiding and dialog protection.</summary>
+/// <summary>Sprawdza refocus i opóźnione ukrywanie z własnymi dialogami i zewnętrznym oknem.</summary>
 
   Procedure TTerminalTests.RefocusAndLazyHideRespectForeground;
     Var
@@ -5393,7 +5559,7 @@ Implementation
       End;
     End;
 
-/// <summary>Returning from either legacy alternate mode preserves a full primary row.</summary>
+/// <summary>Sprawdza zachowanie pełnego wiersza głównego po powrocie przez 47, 1047 i 1049.</summary>
 
   Procedure TTerminalTests.PrimaryPendingWrapSurvivesAlternateScreen;
     Var
@@ -5416,7 +5582,7 @@ Implementation
         End;
     End;
 
-/// <summary>Reflow of the hidden primary screen maps a pending cursor to the new width.</summary>
+/// <summary>Sprawdza mapowanie zawinięcia ukrytego ekranu głównego podczas reflow.</summary>
 
   Procedure TTerminalTests.PrimaryPendingWrapReflowsWhileAlternate;
     Var
@@ -5441,7 +5607,7 @@ Implementation
         End;
     End;
 
-/// <summary>Both DECRC and 1049 return to the mapped saved position, including deferred wrap.</summary>
+/// <summary>Sprawdza mapowanie zapisu DECSC i powrotu 1049 do nowej szerokości.</summary>
 
   Procedure TTerminalTests.SavedPrimaryCursorReflowsAcrossScreens;
     Var
@@ -5474,7 +5640,7 @@ Implementation
         End;
     End;
 
-/// <summary>Reflow maps only coordinates and preserves saved rendition and character sets.</summary>
+/// <summary>Sprawdza zachowanie atrybutów i zestawów zapisanego kursora po reflow.</summary>
 
   Procedure TTerminalTests.SavedPrimaryCursorKeepsAttributesAfterReflow;
     Var
@@ -5496,7 +5662,7 @@ Implementation
       End;
     End;
 
-/// <summary>Clipping CJK or emoji removes the partial cell, including one-column grids.</summary>
+/// <summary>Sprawdza usunięcie przeciętych znaków CJK i emoji przy przycięciu do 1–4 kolumn.</summary>
 
   Procedure TTerminalTests.AlternateResizeClearsCutWideCharacters;
     Var
@@ -5523,7 +5689,7 @@ Implementation
           End;
     End;
 
-/// <summary>A glyph fully inside the edge keeps both cells and its attributes.</summary>
+/// <summary>Sprawdza zachowanie całych szerokich znaków i kolorów przy prawej krawędzi.</summary>
 
   Procedure TTerminalTests.AlternateResizePreservesCompleteWideCharacters;
     Var
@@ -5544,7 +5710,7 @@ Implementation
       End;
     End;
 
-/// <summary>A clipped saved position cannot resurrect after a later expansion.</summary>
+/// <summary>Sprawdza, że zapisany kursor nie wraca do przyciętego obszaru po ponownym poszerzeniu.</summary>
 
   Procedure TTerminalTests.AlternateSavedCursorStaysInsideResizedGrid;
     Var
@@ -5567,7 +5733,7 @@ Implementation
       End;
     End;
 
-/// <summary>Clipping cancels obsolete deferred wrap; a height-only resize retains it.</summary>
+/// <summary>Sprawdza anulowanie nieaktualnego zawinięcia i zachowanie go przy zmianie samej wysokości.</summary>
 
   Procedure TTerminalTests.AlternateSavedWrapTracksTheGridEdge;
     Var
@@ -5591,7 +5757,7 @@ Implementation
       End;
     End;
 
-/// <summary>ED above separates old history from cleared cells, including wide-wrap padding.</summary>
+/// <summary>Sprawdza zamknięcie połączenia historii po ED 1 dla ASCII i wypełnienia CJK.</summary>
 
   Procedure TTerminalTests.EraseAboveBreaksHistoryParagraph;
     Var
@@ -5633,7 +5799,7 @@ Implementation
         End;
     End;
 
-/// <summary>ED above in the alternate buffer cannot break the hidden primary paragraph.</summary>
+/// <summary>Sprawdza, że ED 1 na alternatywnym ekranie nie zmienia ukrytej historii głównej.</summary>
 
   Procedure TTerminalTests.EraseAboveAlternateKeepsPrimaryHistory;
     Var
@@ -5649,7 +5815,7 @@ Implementation
       End;
     End;
 
-/// <summary>VTE EL 0 preserves full ASCII and wide rows and their deferred wrap.</summary>
+/// <summary>Sprawdza zachowanie pełnego wiersza i oczekującego zawinięcia przez EL 0.</summary>
 
   Procedure TTerminalTests.EraseToEndPreservesPendingWrap;
     Var
@@ -5682,7 +5848,7 @@ Implementation
           End;
     End;
 
-/// <summary>Other EL variants and explicit cursor movement retain ordinary edge erasure.</summary>
+/// <summary>Sprawdza anulowanie zawinięcia przez pozostałe kasowania i jawny ruch kursora.</summary>
 
   Procedure TTerminalTests.OtherLineErasesCancelPendingWrap;
     Var
@@ -5703,7 +5869,7 @@ Implementation
         End;
     End;
 
-/// <summary>ECH at the right edge leaves the paragraph joined for copying and reflow.</summary>
+/// <summary>Sprawdza zachowanie akapitu przez ECH na prawej krawędzi podczas kopiowania i reflow.</summary>
 
   Procedure TTerminalTests.EraseCharactersPreservesLogicalWrap;
     Var
@@ -5739,7 +5905,7 @@ Implementation
           End;
     End;
 
-/// <summary>Erasing padding creates a real blank without splitting the logical line.</summary>
+/// <summary>Sprawdza zamianę wypełnienia CJK na spację bez rozdzielenia akapitu.</summary>
 
   Procedure TTerminalTests.EraseCharactersReplacesWideWrapPadding;
     Var
@@ -6022,7 +6188,7 @@ Implementation
       Assert.IsTrue(MatchAccelerator('<Control>Page_Down', VK_NEXT, [ssCtrl]));
     End;
 
-/// <summary>Loads DFM-backed terminal views and verifies their lifecycle with real CMD sessions.</summary>
+/// <summary>Sprawdza dynamiczne ramki DFM terminali i podziałów z rzeczywistymi sesjami CMD.</summary>
 
   Procedure TTerminalTests.MainWindowCreatesTerminalAndSplitFrames;
     Var
@@ -6059,7 +6225,7 @@ Implementation
       End;
     End;
 
-/// <summary>Reserves an actual Windows hotkey, checks partial registration and retries after releasing the conflict.</summary>
+/// <summary>Sprawdza uruchomienie terminala mimo zajętego skrótu globalnego.</summary>
 
   Procedure TTerminalTests.OccupiedGlobalShortcutDoesNotStopTerminal;
     Const
@@ -6107,7 +6273,7 @@ Implementation
       End;
     End;
 
-/// <summary>SGR with no arguments and explicit default colors must end the colored prompt.</summary>
+/// <summary>Sprawdza domyślne kolory tekstu po wyzerowaniu atrybutów promptu.</summary>
 
   Procedure TTerminalTests.DefaultColorsAfterPromptReset;
     Var
@@ -6127,7 +6293,7 @@ Implementation
       End;
     End;
 
-/// <summary>Unix shells receive terminal capabilities even when the parent process uses TERM=dumb.</summary>
+/// <summary>Sprawdza obsługę możliwości terminala przez rzeczywiste Zsh.</summary>
 
   Procedure TTerminalTests.ZshUsesTerminalCapabilities;
     Var
@@ -6174,7 +6340,7 @@ Implementation
       End;
     End;
 
-/// <summary>Idle refreshes do not invalidate the view; exports an offscreen terminal and tab-strip preview.</summary>
+/// <summary>Sprawdza brak ponownego rysowania niezmienionego terminala.</summary>
 
   Procedure TTerminalTests.IdleTerminalDoesNotRepaint;
     Var
@@ -6234,7 +6400,7 @@ Implementation
       End;
     End;
 
-/// <summary>Chooses tabs by stable identity and checks the source terminal and tab context menus.</summary>
+/// <summary>Sprawdza menu terminala i kart oraz wybór po stałym identyfikatorze.</summary>
 
   Procedure TTerminalTests.ReferenceMenusAndTabChooser;
     Var
@@ -6303,7 +6469,7 @@ Implementation
       End;
     End;
 
-/// <summary>Renders a known two-color image in every layout and verifies removal and failure fallback.</summary>
+/// <summary>Sprawdza cztery układy obrazu tła i jego usunięcie.</summary>
 
   Procedure TTerminalTests.BackgroundImageLayoutsAndRemoval;
     Var
@@ -6380,7 +6546,7 @@ Implementation
       End;
     End;
 
-/// <summary>Exercises shrinking below a previous scrollbar page, fullscreen cycles and click versus drag.</summary>
+/// <summary>Sprawdza cykle pełnego ekranu, przewijanie, alfę i rozróżnienie kliknięcia od zaznaczania.</summary>
 
   Procedure TTerminalTests.FullscreenScrollOpacityAndMouseSelection;
     Var
@@ -6461,7 +6627,7 @@ Implementation
       End;
     End;
 
-/// <summary>Runs the packaged launcher under ConPTY, verifies Git environment and child exit code propagation.</summary>
+/// <summary>Sprawdza środowisko Git SDK i kod zakończenia wrappera Zsh.</summary>
 
   Procedure TTerminalTests.GitZshEnvironmentAndExitStatus;
     Var
@@ -6499,7 +6665,7 @@ Implementation
       End;
     End;
 
-/// <summary>Exercises both screen edges, reversing, immediate mode and persistent animation settings.</summary>
+/// <summary>Sprawdza odwracanie animacji i stały rozmiar terminala podczas jej przebiegu.</summary>
 
   Procedure TTerminalTests.DropDownAnimationReversesAndKeepsTerminalSize;
     Var
@@ -6589,7 +6755,7 @@ Implementation
       End;
     End;
 
-/// <summary>Verifies URL boundaries, search encoding, OSC 8 across feeds and directional navigation of nested splits.</summary>
+/// <summary>Sprawdza odnośniki OSC 8, wyszukiwanie WWW i kierunkowy wybór paneli.</summary>
 
   Procedure TTerminalTests.HyperlinksSearchAndDirectionalPanes;
     Var
@@ -6645,7 +6811,7 @@ Implementation
       End;
     End;
 
-/// <summary>Restores mixed split trees, custom titles, active panes and disk files; malformed input keeps live sessions.</summary>
+/// <summary>Sprawdza zapis drzewa sesji i zachowanie istniejących kart po błędzie odtworzenia.</summary>
 
   Procedure TTerminalTests.SessionTreeRoundTripAndFailedRestore;
     Var
@@ -6699,7 +6865,7 @@ Implementation
       End;
     End;
 
-/// <summary>Feeds ZWJ families, flags, keycaps, skin tones and combining marks one UTF-8 byte at a time.</summary>
+/// <summary>Sprawdza rodziny ZWJ, flagi, keycap, odcienie skóry i znaki łączące przy podziale UTF-8.</summary>
 
   Procedure TTerminalTests.ExtendedGraphemesAcrossByteFragments;
     Var
@@ -6733,7 +6899,7 @@ Implementation
       End;
     End;
 
-/// <summary>Resizes repeatedly across wide-character boundaries without losing soft lines, hard newlines, styles or the prompt cursor.</summary>
+/// <summary>Sprawdza historię, atrybuty i kursor podczas wielokrotnego reflow.</summary>
 
   Procedure TTerminalTests.ReflowPreservesHistoryStylesAndCursor;
     Var
@@ -6774,7 +6940,7 @@ Implementation
       End;
     End;
 
-/// <summary>Exercises project title scalars and UTF-8, then executes a nested JSON menu command only on click.</summary>
+/// <summary>Sprawdza skalarne tytuły YAML i uruchomienie polecenia JSON dopiero po kliknięciu.</summary>
 
   Procedure TTerminalTests.ProjectYamlAndCustomCommandMenu;
     Var
@@ -6872,7 +7038,7 @@ Implementation
       fNotices.Add(Title + ': ' + Body);
     End;
 
-/// <summary>Verifies the application startup path, enabled menus, periodic saves and user-facing notifications without displaying OS popups in tests.</summary>
+/// <summary>Sprawdza odtworzenie przy starcie, autosave i kolejkę powiadomień.</summary>
 
   Procedure TTerminalTests.StartupRestoreAutosaveAndNotifications;
     Var
@@ -6955,7 +7121,7 @@ Implementation
       End;
     End;
 
-/// <summary>Exercises a hidden native hook, isolated HKCU startup registration and non-repeating bell consumption.</summary>
+/// <summary>Sprawdza hooki, izolowany autostart HKCU i jednokrotne zużycie dzwonka.</summary>
 
   Procedure TTerminalTests.NativeHooksAutostartAndBell;
     Var
@@ -7008,7 +7174,7 @@ Implementation
       End;
     End;
 
-/// <summary>Exercises the same guarded proxy style on a real hidden DFM window, including console test hosts without an Application HWND.</summary>
+/// <summary>Sprawdza ochronę stylów okna zastępczego przed pojawieniem się na pasku zadań.</summary>
 
   Procedure TTerminalTests.TrayOnlyStyleRejectsVclMutation;
     Var

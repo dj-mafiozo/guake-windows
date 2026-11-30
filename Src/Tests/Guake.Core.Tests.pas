@@ -1,6 +1,6 @@
 ﻿{$StackFrames On}
 
-/// <summary>DUnitX verification of core tests.</summary>
+/// <summary>Sprawdza konfigurację, rozpoznawanie powłok i wersję aplikacji przez DUnitX.</summary>
 Unit Guake.Core.Tests;
 
 Interface
@@ -11,29 +11,47 @@ Interface
   Type
 
     [TestFixture]
+    /// <summary>Zestaw regresji odczytu, walidacji i zapisu ustawień INI.</summary>
     TSettingsTests = Class
       Private
+        /// <summary>Katalog tymczasowy odizolowanego testu ustawień.</summary>
         fDirectory : String;
+        /// <summary>Ustawienia należące do środowiska testu, zwalniane w TearDown.</summary>
         fSettings  : TGuakeSettings;
       Public
+        /// <summary>Tworzy odizolowany plik tymczasowy dla testu ustawień.</summary>
         [Setup]    Procedure Setup;
+        /// <summary>Usuwa pliki tymczasowe utworzone przez test ustawień.</summary>
         [TearDown] Procedure TearDown;
+        /// <summary>Sprawdza, że odczyt wartości domyślnych nie tworzy pliku INI.</summary>
         [Test]     Procedure DefaultsDoNotCreateFile;
+        /// <summary>Sprawdza zapis i ponowny odczyt znaków Unicode w INI.</summary>
         [Test]     Procedure SaveAndReloadUnicode;
+        /// <summary>Sprawdza zachowanie nieznanych kluczy podczas zapisu preferencji.</summary>
         [Test]     Procedure PreserveUnknownKeys;
+        /// <summary>Sprawdza odrzucanie wymiarów poza dozwolonym zakresem.</summary>
         [Test]     Procedure RejectInvalidDimensions;
+        /// <summary>Sprawdza odzyskiwanie poprawnej geometrii z niepoprawnej konfiguracji.</summary>
         [Test]     Procedure RecoverInvalidDimensions;
+        /// <summary>Sprawdza odrzucenie niezapisanych zmian przy ponownym odczycie.</summary>
         [Test]     Procedure ReloadDiscardsUnsavedChanges;
+        /// <summary>Sprawdza odrzucenie niedozwolonych wielowierszowych wartości INI.</summary>
         [Test]     Procedure RejectMultilineValues;
     End;
 
     [TestFixture]
+    /// <summary>Zestaw regresji rozpoznawania powłok i cytowania Windows.</summary>
     TShellTests = Class
       Public
+        /// <summary>Sprawdza cytowanie argumentów Windows z cudzysłowami i ukośnikami.</summary>
         [Test] Procedure QuoteWindowsArguments;
+        /// <summary>Sprawdza rozpoznawanie programów i argumentów Bash oraz Zsh z Git SDK.</summary>
         [Test] Procedure ResolveGitSdkShells;
+        /// <summary>Sprawdza profile uruchomienia CMD i PowerShella.</summary>
         [Test] Procedure ResolveWindowsShells;
+        /// <summary>Sprawdza wykrywanie brakującego programu powłoki.</summary>
         [Test] Procedure MissingShellIsUnavailable;
+        /// <summary>Sprawdza odczyt wersji EXE przez jednostkę submodułu Common.</summary>
         [Test] Procedure CommonReadsGeneratedVersion;
     End;
 

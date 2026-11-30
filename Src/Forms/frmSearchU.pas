@@ -1,5 +1,5 @@
 ﻿{$StackFrames On}
-/// <summary>Finds literal or regular-expression matches in terminal text with direction and wrapping.</summary>
+/// <summary>Wyszukuje tekst lub wyrażenie regularne w terminalu z kierunkiem i zawijaniem.</summary>
 Unit frmSearchU;
 
 Interface
@@ -10,34 +10,77 @@ Interface
     Guake.Localization, System.RegularExpressions, System.RegularExpressionsCore;
 
   Type
+    /// <summary>Wyszukiwanie tekstowe i regularne w zawartości terminala.</summary>
+    /// <threadsafety static="false" instance="false"/>
+    /// <permission cref="System.Classes.MainThreadID">Obiekt jest używany przez główny wątek VCL; nie udostępnia własnej synchronizacji zmian stanu.</permission>
     TfrmSearch = Class(TForm)
+      /// <summary>Pole tekstu lub wyrażenia regularnego do wyszukania.</summary>
         edtSearch    : TEdit;
+        /// <summary>Lista wyboru trybu wyszukiwania tekstowego, pełnych słów lub wyrażenia regularnego.</summary>
         cmbMode      : TComboBox;
+        /// <summary>Przycisk wyszukania poprzedniego dopasowania.</summary>
         btnPrevious  : TButton;
+        /// <summary>Przycisk wyszukania następnego dopasowania.</summary>
         btnNext      : TButton;
+        /// <summary>Pole wyboru domyślnego kierunku wyszukiwania.</summary>
         chkForward   : TCheckBox;
+        /// <summary>Pole wyboru rozróżniania wielkości liter podczas wyszukiwania.</summary>
         chkMatchCase : TCheckBox;
+        /// <summary>Etykieta kierunku wyszukiwania.</summary>
         lblDirection : TLabel;
+        /// <summary>Przycisk zamknięcia bieżącego dialogu.</summary>
         btnClose     : TButton;
+        /// <summary>Ponawia dopasowanie po zmianie tekstu lub opcji wyszukiwania.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure SearchChanged   (Sender : TObject);
+        /// <summary>Obsługuje nawigację między dopasowaniami i zamknięcie wyszukiwania.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
+        /// <param name="Key">Kod klawisza lub znak; zero oznacza przejęcie zdarzenia przez obsługę.</param>
+        /// <param name="Shift">Zestaw aktywnych modyfikatorów i przycisków myszy dla tego zdarzenia.</param>
         Procedure SearchKeyDown   (Sender : TObject; Var Key : Word; Shift : TShiftState);
+        /// <summary>Wyszukuje poprzednie dopasowanie.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure PreviousClick   (Sender : TObject);
+        /// <summary>Wyszukuje następne dopasowanie.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure NextClick       (Sender : TObject);
+        /// <summary>Zmienia kierunek i ponawia wyszukiwanie.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure DirectionChanged(Sender : TObject);
+        /// <summary>Zamyka bieżące okno dialogowe.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure CloseClick      (Sender : TObject);
       Private
+        /// <summary>Tekst terminala podłączony do wyszukiwania.</summary>
         fContent     : String;
+        /// <summary>Pozycja bieżącego wyszukiwania w tekście UTF-16.</summary>
         fPosition    : Integer;
+        /// <summary>Początkowy indeks dopasowania UTF-16; -1 oznacza brak.</summary>
         fMatchStart  : Integer;
+        /// <summary>Długość bieżącego dopasowania w jednostkach UTF-16.</summary>
         fMatchLength : Integer;
+        /// <summary>Pożyczony odbiorca zmiany dopasowania wyszukiwania.</summary>
         fOnMatch     : TNotifyEvent;
+        /// <summary>Pożyczona usługa tłumaczeń interfejsu.</summary>
         fLocalizer   : TGuakeLocalization;
+        /// <summary>Szuka dopasowania z uwzględnieniem kierunku, wyrażenia regularnego i zawijania.</summary>
+        /// <param name="Forward">True wybiera następne dopasowanie; False poprzednie.</param>
         Procedure Find(Forward : Boolean);
       Public
+        /// <summary>Podłącza tekst bufora do wyszukiwania i zeruje dopasowanie.</summary>
+        /// <param name="Value">Kopia tekstu bufora stanowiąca nowy obszar wyszukiwania.</param>
         Procedure SetContent(Const Value : String);
+        /// <summary>Stosuje tłumaczenia podpisów i komunikatów okna.</summary>
+        /// <param name="Localizer">Pożyczony katalog tłumaczeń; nil pozostawia teksty źródłowe.</param>
         Procedure Localize  (Localizer : TGuakeLocalization);
+        /// <summary>Początkowy indeks dopasowania UTF-16; -1 oznacza brak.</summary>
+        /// <value>Indeks UTF-16 dopasowania liczony od zera; brak dopasowania jest sygnalizowany zerową długością.</value>
         Property MatchStart  : Integer Read fMatchStart;
+        /// <summary>Długość bieżącego dopasowania w jednostkach UTF-16.</summary>
+        /// <value>Długość dopasowania w jednostkach UTF-16.</value>
         Property MatchLength : Integer Read fMatchLength;
+        /// <summary>Pożyczony odbiorca zmiany dopasowania wyszukiwania.</summary>
+        /// <value>Opcjonalne powiadomienie o zmianie bieżącego dopasowania.</value>
         Property OnMatch     : TNotifyEvent Read fOnMatch Write fOnMatch;
     End;
 

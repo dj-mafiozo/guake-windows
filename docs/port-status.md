@@ -1,6 +1,10 @@
 ﻿# Stan portu Guake dla Windows
 
-Stan kodu na 29 listopada 2026, wersja 1.0.64.97. Punkt odniesienia: lokalny `../guake`, rewizja `0911ddfe25a0c4019d2516b90982854d192e91cd`, oraz [zrzuty Manjaro](visual-reference.md). [Inwentarz źródłowy](guake-contract.json) opisuje oryginał, nie zakres ukończonego portu. Pełna zgodność funkcjonalna i wizualna pozostaje do osiągnięcia.
+Stan kodu na 30 listopada 2026, wersja 1.0.65.98. Punkt odniesienia: lokalny `../guake`, rewizja `0911ddfe25a0c4019d2516b90982854d192e91cd`, oraz [zrzuty Manjaro](visual-reference.md). [Inwentarz źródłowy](guake-contract.json) opisuje oryginał, nie zakres ukończonego portu. Pełna zgodność funkcjonalna i wizualna pozostaje do osiągnięcia.
+
+W wersji 1.0.65.98 uporządkowano polski XMLDoc 35 własnych jednostek PAS zgodnie z globalnym `AGENTS_Common.md`: deklaracje interfejsu, zdarzenia, parametry i wyniki, własność zasobów, synchronizacja oraz warunki wyjątków. Poprawiono też osierocone i zdublowane opisy. Narzędzie `Src/Tools/Check-XmlDoc.py` sprawdza XML i zgodność dokumentacji z deklaracjami. Jest to zmiana dokumentacji źródeł; zakres funkcjonalny portu pozostaje bez zmian.
+
+Weryfikacja XMLDoc: 1674 opisy i 566 opisów parametrów, poprawny XML oraz zgodność parametrów, wyników i właściwości z deklaracjami. Formatter `doFormat.bat` zakończył pracę bez błędów; porównanie tokenów z migawką sprzed zmian potwierdziło niezmienność kodu wykonywalnego i dyrektyw kompilatora. Cztery projekty Win64 Debug skompilowano z MAP/PDB. Testy DUnitX z jawnym `DCC_CodePage=65001` i pełną rekompilacją: 197/198 zaliczonych, 0 wycieków. Pozostało niepowodzenie `RefocusAndLazyHideRespectForeground`, ponieważ zewnętrzne okno testowe nie uzyskało pierwszego planu. Wcześniejszy przebieg bez wskazania UTF-8 dał dodatkowo 11 niepowodzeń Unicode przy istniejących plikach bez BOM; ich usunięcie BOM zachowano, a ustawienie strony kodowej zastosowano tylko w środowisku weryfikacji.
 
 ## Co działa, a co jeszcze wymaga implementacji
 

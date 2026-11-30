@@ -1,5 +1,5 @@
 ﻿{$StackFrames On}
-/// <summary>Provides a per-user, per-session single instance and bounded local named-pipe command transport.</summary>
+/// <summary>Zapewnia pojedynczą instancję i ograniczone IPC przez potoki użytkownika oraz sesji logowania.</summary>
 Unit Guake.IPC;
 
 Interface
@@ -8,31 +8,66 @@ Interface
     Winapi.Windows, System.SysUtils, System.Classes, System.Generics.Collections;
 
   Type
+    /// <summary>Właściciel blokady pojedynczej instancji i prywatnego transportu IPC.</summary>
+    /// <remarks>Potoki mają ACL użytkownika, odrzucają zdalnych klientów i przekazują polecenia przez ograniczoną kolejkę.</remarks>
     TGuakeInstance = Class
       Private
+        /// <summary>Uchwyt blokady pojedynczej instancji użytkownika.</summary>
         fMutex        : THandle;
+        /// <summary>Zdarzenie zatrzymania serwera prywatnego potoku.</summary>
         fStop         : THandle;
+        /// <summary>Zdarzenie gotowości serwera prywatnego potoku.</summary>
         fReady        : THandle;
+        /// <summary>Informacja o przejęciu blokady głównej instancji.</summary>
         fPrimary      : Boolean;
+        /// <summary>Pełna nazwa prywatnego potoku użytkownika i sesji logowania.</summary>
         fPipeName     : String;
+        /// <summary>SID konta określający ACL i nazwę kanału IPC.</summary>
         fUserSID      : String;
+        /// <summary>Opis błędu uruchomienia serwera IPC.</summary>
         fStartupError : String;
+        /// <summary>Przydzielony deskryptor zabezpieczeń potoku, zwalniany przez instancję.</summary>
         fDescriptor   : Pointer;
+        /// <summary>Własny wątek serwera prywatnego potoku.</summary>
         fThread       : TThread;
+        /// <summary>Ograniczona kolejka poleceń przekazywanych z serwera potoku do VCL.</summary>
         fQueue        : TThreadedQueue<String>;
       Public
-        /// <summary>Scope separates isolated tests from the user's real application instance.</summary>
-        Constructor Create    (Const Scope : String = '');
+        /// <summary>Uzyskuje blokadę instancji i uruchamia prywatny serwer potoków dla instancji głównej.</summary>
+        /// <param name="Scope">Sufiks izolujący instancję w bieżącej sesji logowania; pusty ciąg wybiera standardową instancję Guake.</param>
+        /// <exception cref="EArgumentException">Zakres izolacji zawiera niedozwolone znaki.</exception>
+        /// <exception cref="EOSError">Nie można utworzyć zabezpieczonego kanału IPC lub serwer nie zgłosi gotowości w terminie.</exception>
+        Constructor Create     (Const Scope : String = '');
+        /// <summary>Zatrzymuje serwer IPC i zwalnia potoki, deskryptor ACL oraz blokadę instancji.</summary>
         Destructor  Destroy; Override;
-        Function    TryReceive(Out Command : String) : Boolean;
-        /// <summary>Returns after the primary instance has accepted the command into its bounded UI queue.</summary>
-        Procedure SendCommand(Const Command : String);
+        /// <summary>Nieblokująco odbiera zaakceptowane polecenie prywatnego IPC.</summary>
+        /// <param name="Command">Parametr wynikowy zawierający zaakceptowane żądanie JSON po zwróceniu True.</param>
+        /// <returns>True po wypełnieniu Command; False bez danych.</returns>
+        Function    TryReceive (Out Command : String) : Boolean;
+        /// <summary>Przesyła polecenie prywatnym potokiem do głównej instancji.</summary>
+        /// <param name="Command">Zwalidowane żądanie JSON dla głównej instancji; treść nie jest wykonywana jako kod.</param>
+        /// <exception cref="EArgumentException">Żądanie jest niepoprawne, odrzucone przez serwer lub kolejka jest pełna.</exception>
+        /// <exception cref="EOSError">Serwer należy do innego użytkownika albo połączenie lub transmisja potoku kończą się błędem.</exception>
+        Procedure   SendCommand(Const Command : String);
+        /// <summary>Określa, czy obiekt reprezentuje główną instancję programu.</summary>
+        /// <value>True oznacza własność muteksu pojedynczej instancji.</value>
         Property IsPrimary : Boolean Read fPrimary;
+        /// <summary>Pełna nazwa prywatnego potoku użytkownika i sesji logowania.</summary>
+        /// <value>Pełna nazwa lokalnego potoku zależna od SID i sesji logowania.</value>
         Property PipeName  : String Read fPipeName;
+        /// <summary>SID konta określający ACL i nazwę kanału IPC.</summary>
+        /// <value>Tekstowy SID konta bieżącego procesu.</value>
         Property UserSID   : String Read fUserSID;
     End;
 
+/// <summary>Odczytuje SID konta bieżącego procesu.</summary>
+/// <returns>Tekstowy identyfikator zabezpieczeń użytkownika.</returns>
+/// <exception cref="EOSError">Nie można odczytać tokenu procesu lub skonwertować SID użytkownika.</exception>
+
   Function CurrentUserSID : String;
+  /// <summary>Sprawdza strukturę dozwolonego żądania bez wykonywania zawartego tekstu.</summary>
+  /// <param name="Value">Tekst JSON do sprawdzenia; puste lub nadmiernie duże żądanie jest niepoprawne.</param>
+  /// <returns>True dla obsługiwanego polecenia i prawidłowych argumentów.</returns>
   Function ValidIPCCommand(Const Value : String) : Boolean;
 
 Implementation

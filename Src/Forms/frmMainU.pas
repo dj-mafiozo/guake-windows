@@ -1,5 +1,5 @@
 ﻿{$StackFrames On}
-/// <summary>Hosts the drop-down terminal window, session layout, tray commands and native global shortcuts.</summary>
+/// <summary>Obsługuje rozwijane okno terminala, układ sesji, zasobnik i skróty Windows.</summary>
 Unit frmMainU;
 
 Interface
@@ -10,215 +10,526 @@ Interface
     Guake.QuickOpen, Guake.IPC, Guake.Settings, Guake.Localization, Guake.Logging, Guake.Sessions, fraTerminalU, frmSearchU;
 
   Type
+    /// <summary>Polecenia okna związane z kartami, podziałami, schowkiem i wyszukiwaniem.</summary>
     TGuakeWindowCommand = (gwNewTab, gwCloseTab, gwSplitHorizontal, gwSplitVertical, gwCopy, gwPaste, gwSearch);
+
+/// <summary>Zdarzenie przekazania tytułu i treści powiadomienia.</summary>
+/// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
+/// <param name="Title">Przetłumaczony nagłówek powiadomienia systemowego.</param>
+/// <param name="Body">Przetłumaczona treść zależna od zdarzenia; komunikat startowy uwzględnia bieżący skrót.</param>
 
     TGuakeNotificationEvent = Procedure(Sender : TObject; Const Title, Body : String) Of Object;
 
+/// <summary>Zdarzenie polecenia głównego okna terminala.</summary>
+/// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
+/// <param name="Command">Rodzaj akcji okna, np. nowa karta, podział lub schowek.</param>
+
     TGuakeCommandEvent = Procedure(Sender : TObject; Command : TGuakeWindowCommand) Of Object;
 
+/// <summary>Główne rozwijane okno sesji i integracji z zasobnikiem.</summary>
+/// <remarks>Statyczne kontrolki pochodzą z DFM; tylko układ kart i paneli zależny od danych jest tworzony dynamicznie.</remarks>
+/// <threadsafety static="false" instance="false"/>
+/// <permission cref="System.Classes.MainThreadID">Obiekt jest używany przez główny wątek VCL; nie udostępnia własnej synchronizacji zmian stanu.</permission>
+
     TfrmMain = Class(TForm)
+      /// <summary>Pozycja zasobnika przełączająca widoczność okna terminala.</summary>
         miTrayToggle          : TMenuItem;
+        /// <summary>Zegar opóźnionego wyświetlenia powiadomienia startowego.</summary>
         notificationTimer     : TTimer;
+        /// <summary>Zegar sprawdzania fokusu i opóźnionego ukrywania okna.</summary>
         focusTimer            : TTimer;
+        /// <summary>Podmenu poleceń użytkownika odczytanych z pliku konfiguracji.</summary>
         miCustomCommands      : TMenuItem;
+        /// <summary>Zegar odroczonego automatycznego zapisu układu sesji.</summary>
         sessionTimer          : TTimer;
+        /// <summary>Zegar animacji rozwijania i zwijania okna głównego.</summary>
         animationTimer        : TTimer;
+        /// <summary>Zegar odbierania danych procesów i aktualizacji terminali.</summary>
         pollTimer             : TTimer;
+        /// <summary>Panel zawierający drzewo widoków aktywnej karty.</summary>
         terminalHost          : TPanel;
+        /// <summary>Pasek przełączania kart i obsługi menu kontekstowego.</summary>
         tabBar                : TTabControl;
+        /// <summary>Panel mieszczący pasek kart oraz przyciski nowej karty i listy kart.</summary>
         tabHost               : TPanel;
+        /// <summary>Ikona Guake w systemowym obszarze powiadomień.</summary>
         trayIcon              : TTrayIcon;
+        /// <summary>Menu ikony w systemowym obszarze powiadomień.</summary>
         trayMenu              : TPopupMenu;
+        /// <summary>Pozycja otwierająca preferencje programu.</summary>
         miPreferences         : TMenuItem;
+        /// <summary>Pozycja otwierająca informacje o programie.</summary>
         miAbout               : TMenuItem;
+        /// <summary>Separator grup działań menu terminala.</summary>
         miSeparator           : TMenuItem;
+        /// <summary>Pozycja menu dla opcji: akcelerator zakończenia aplikacji.</summary>
         miQuit                : TMenuItem;
+        /// <summary>Menu kontekstowe obszaru terminala.</summary>
         terminalMenu          : TPopupMenu;
+        /// <summary>Pozycja menu dla opcji: akcelerator utworzenia karty z domyślną powłoką.</summary>
         miNewTab              : TMenuItem;
+        /// <summary>Pozycja menu dla opcji: akcelerator zamknięcia aktywnej karty.</summary>
         miCloseTab            : TMenuItem;
+        /// <summary>Pozycja tworząca poziomy podział terminala.</summary>
         miSplitHorizontal     : TMenuItem;
+        /// <summary>Pozycja tworząca pionowy podział terminala.</summary>
         miSplitVertical       : TMenuItem;
+        /// <summary>Pozycja kopiowania zaznaczonego tekstu do schowka.</summary>
         miCopy                : TMenuItem;
+        /// <summary>Pozycja wklejania tekstu ze schowka do procesu terminala.</summary>
         miPaste               : TMenuItem;
+        /// <summary>Pozycja otwierająca wyszukiwanie w terminalu.</summary>
         miSearch              : TMenuItem;
+        /// <summary>Menu kontekstowe operacji na karcie.</summary>
         tabMenu               : TPopupMenu;
+        /// <summary>Pozycja przełączająca tryb pełnoekranowy.</summary>
         miFullscreen          : TMenuItem;
+        /// <summary>Pozycja menu dla opcji: akcelerator zamknięcia aktywnego panelu.</summary>
         miCloseTerminal       : TMenuItem;
+        /// <summary>Pozycja zapisująca tekst terminala do pliku.</summary>
         miSaveTerminal        : TMenuItem;
+        /// <summary>Pozycja menu dla opcji: akcelerator przywrócenia stanu terminala.</summary>
         miResetTerminal       : TMenuItem;
+        /// <summary>Separator grup działań menu terminala.</summary>
         miTerminalSeparator1  : TMenuItem;
+        /// <summary>Separator grup działań menu terminala.</summary>
         miTerminalSeparator2  : TMenuItem;
+        /// <summary>Separator grup działań menu terminala.</summary>
         miTerminalSeparator3  : TMenuItem;
+        /// <summary>Separator grup działań menu terminala.</summary>
         miTerminalSeparator4  : TMenuItem;
+        /// <summary>Separator grup działań menu terminala.</summary>
         miTerminalSeparator5  : TMenuItem;
+        /// <summary>Separator grup działań menu terminala.</summary>
         miTerminalSeparator6  : TMenuItem;
+        /// <summary>Pozycja otwierająca odnośnik pod kursorem terminala.</summary>
         miOpenLink            : TMenuItem;
+        /// <summary>Pozycja wyszukująca zaznaczony tekst w Internecie.</summary>
         miSearchWeb           : TMenuItem;
+        /// <summary>Pozycja otwierająca rozpoznany plik w skonfigurowanym edytorze.</summary>
         miQuickOpen           : TMenuItem;
+        /// <summary>Pozycja preferencji w menu terminala.</summary>
         miTerminalPreferences : TMenuItem;
+        /// <summary>Pozycja informacji o programie w menu terminala.</summary>
         miTerminalAbout       : TMenuItem;
+        /// <summary>Pozycja zakończenia aplikacji w menu terminala.</summary>
         miTerminalQuit        : TMenuItem;
+        /// <summary>Pozycja zmiany własnego tytułu karty.</summary>
         miRenameTab           : TMenuItem;
+        /// <summary>Pozycja przywracająca domyślne kolory karty.</summary>
         miRestoreTabColors    : TMenuItem;
+        /// <summary>Przycisk tworzący kartę domyślnej powłoki; prawy przycisk myszy otwiera wybór powłoki.</summary>
         btnAddTab             : TSpeedButton;
+        /// <summary>Przycisk rozwijający listę otwartych kart.</summary>
         btnTabList            : TSpeedButton;
+        /// <summary>Menu wyboru aktywnej karty według jej tytułu.</summary>
         tabListMenu           : TPopupMenu;
+        /// <summary>Pozycja tworzenia nowej karty w menu zasobnika.</summary>
         miTrayNewTab          : TMenuItem;
+        /// <summary>Pozycja zapisująca bieżący układ kart i podziałów.</summary>
         miSaveTabs            : TMenuItem;
+        /// <summary>Pozycja przywracająca zapisany układ kart i podziałów.</summary>
         miRestoreTabs         : TMenuItem;
+        /// <summary>Separator grup działań menu terminala.</summary>
         miTraySeparator1      : TMenuItem;
+        /// <summary>Separator grup działań menu terminala.</summary>
         miTraySeparator2      : TMenuItem;
+        /// <summary>Podmenu tworzenia karty wskazanej powłoki.</summary>
         miNewShellTab         : TMenuItem;
+        /// <summary>Pozycja tworząca kartę Zsh przez wrapper Git SDK.</summary>
         miNewZsh              : TMenuItem;
+        /// <summary>Pozycja tworząca kartę Bash z Git SDK.</summary>
         miNewBash             : TMenuItem;
+        /// <summary>Pozycja tworząca kartę interpretera CMD.</summary>
         miNewCmd              : TMenuItem;
+        /// <summary>Pozycja tworząca kartę PowerShell.</summary>
         miNewPowerShell       : TMenuItem;
+        /// <summary>Menu wyboru powłoki wyświetlane przez przycisk nowej karty.</summary>
         shellMenu             : TPopupMenu;
+        /// <summary>Pozycja Zsh w menu przycisku nowej karty.</summary>
         miPopupZsh            : TMenuItem;
+        /// <summary>Pozycja Bash w menu przycisku nowej karty.</summary>
         miPopupBash           : TMenuItem;
+        /// <summary>Pozycja CMD w menu przycisku nowej karty.</summary>
         miPopupCmd            : TMenuItem;
+        /// <summary>Pozycja PowerShell w menu przycisku nowej karty.</summary>
         miPopupPowerShell     : TMenuItem;
+        /// <summary>Rysuje kartę terminala z jej nazwą, kolorami i stanem aktywności.</summary>
+        /// <param name="Control">Kontrolka będąca źródłem wartości, obszarem przewijania albo powierzchnią rysowania.</param>
+        /// <param name="TabIndex">Indeks karty liczony od zera.</param>
+        /// <param name="Rect">Prostokąt rysowania w pikselach układu kontrolki.</param>
+        /// <param name="Active">True oznacza aktywną kartę podczas rysowania.</param>
         Procedure DrawTerminalTab    (Control : TCustomTabControl; TabIndex : Integer; Const Rect : TRect; Active : Boolean);
+        /// <summary>Przekazuje fokus z paska kart do aktywnego terminala.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure TabBarEnter        (Sender : TObject);
+        /// <summary>Rozpoczyna kliknięcie karty, jej zamknięcia lub przeciąganie.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
+        /// <param name="Button">Naciśnięty przycisk albo kod raportu myszy zgodny z typem parametru.</param>
+        /// <param name="Shift">Zestaw aktywnych modyfikatorów i przycisków myszy dla tego zdarzenia.</param>
+        /// <param name="x">Pozioma współrzędna w pikselach układu kontrolki.</param>
+        /// <param name="y">Pionowa współrzędna w pikselach układu kontrolki.</param>
         Procedure TabMouseDown       (Sender : TObject; Button : TMouseButton; Shift : TShiftState; x, y : Integer);
+        /// <summary>Aktualizuje przeciąganie karty i wskazanie przycisku zamknięcia.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
+        /// <param name="Shift">Zestaw aktywnych modyfikatorów i przycisków myszy dla tego zdarzenia.</param>
+        /// <param name="x">Pozioma współrzędna w pikselach układu kontrolki.</param>
+        /// <param name="y">Pionowa współrzędna w pikselach układu kontrolki.</param>
         Procedure TabMouseMove       (Sender : TObject; Shift : TShiftState; x, y : Integer);
+        /// <summary>Kończy operację myszy na pasku kart i wykonuje zaakceptowaną akcję.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
+        /// <param name="Button">Naciśnięty przycisk albo kod raportu myszy zgodny z typem parametru.</param>
+        /// <param name="Shift">Zestaw aktywnych modyfikatorów i przycisków myszy dla tego zdarzenia.</param>
+        /// <param name="x">Pozioma współrzędna w pikselach układu kontrolki.</param>
+        /// <param name="y">Pionowa współrzędna w pikselach układu kontrolki.</param>
         Procedure TabMouseUp         (Sender : TObject; Button : TMouseButton; Shift : TShiftState; x, y : Integer);
+        /// <summary>Przywraca domyślne kolory aktywnej karty.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure ResetTabColorsClick(Sender : TObject);
+        /// <summary>Otwiera rozpoznany plik w skonfigurowanym edytorze.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure QuickOpenClick     (Sender : TObject);
+        /// <summary>Kończy bieżące powiadomienie i uruchamia następne z kolejki.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure NotificationExpired(Sender : TObject);
+        /// <summary>Uruchamia polecenie dynamicznej pozycji menu użytkownika.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure CustomCommandClick (Sender : TObject);
+        /// <summary>Zapisuje karty i drzewo podziałów do pliku sesji.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure SaveTabsClick      (Sender : TObject);
+        /// <summary>Odtwarza karty i podziały z pliku sesji.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure RestoreTabsClick   (Sender : TObject);
+        /// <summary>Zapisuje zmienioną sesję po opóźnieniu automatycznego zapisu.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure SessionSaveTick    (Sender : TObject);
+        /// <summary>Otwiera odnośnik lub wyszukuje zaznaczenie w Internecie.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure LinkActionClick    (Sender : TObject);
+        /// <summary>Aktualizuje animację na podstawie czasu od poprzedniego kroku.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure AnimationTick      (Sender : TObject);
+        /// <summary>Otwiera kartę z powłoką wybranej pozycji menu.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure ShellTabClick      (Sender : TObject);
+        /// <summary>Otwiera kartę z domyślną powłoką z preferencji.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure AddTabClick        (Sender : TObject);
+        /// <summary>Pokazuje listę kart przy przycisku paska.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure TabListClick       (Sender : TObject);
+        /// <summary>Buduje listę kart z aktualnych danych i stałych identyfikatorów.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure TabListPopup       (Sender : TObject);
+        /// <summary>Aktywuje kartę wskazaną identyfikatorem pozycji listy.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure SelectListedTab    (Sender : TObject);
+        /// <summary>Przekazuje akcję menu do wspólnego mechanizmu poleceń terminala.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure TerminalActionClick(Sender : TObject);
+        /// <summary>Aktualizuje akcje menu względem terminala i zaznaczenia.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure TerminalMenuPopup  (Sender : TObject);
+        /// <summary>Aktualizuje menu karty wskazanej myszą i dostępność resetu kolorów.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure TabMenuPopup       (Sender : TObject);
+        /// <summary>Inicjalizuje stan formularza i zdarzenia niewystawiane przez DFM.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure FormCreate         (Sender : TObject);
+        /// <summary>Aktualizuje stan widocznego formularza i kontrolek.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure FormShow           (Sender : TObject);
+        /// <summary>Otwiera preferencje ze współdzielonymi ustawieniami.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure PreferencesClick   (Sender : TObject);
+        /// <summary>Pokazuje wersję, autorów i licencję programu.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure AboutClick         (Sender : TObject);
+        /// <summary>Rozpoczyna zamykanie z uwzględnieniem potwierdzenia i zapisu sesji.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure QuitClick          (Sender : TObject);
+        /// <summary>Wykonuje polecenie przypisane do pozycji menu.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure CommandClick       (Sender : TObject);
+        /// <summary>Przełącza widoczność po dwukliku ikony zasobnika.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure TrayDblClick       (Sender : TObject);
+        /// <summary>Uruchamia ocenę ukrywania po utracie aktywności.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure FormDeactivate     (Sender : TObject);
+        /// <summary>Aktualizuje fokus i aktywną sesję po aktywacji okna.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure FormActivate       (Sender : TObject);
+        /// <summary>Ocenia docelowe okno fokusu po opóźnieniu i respektuje własne dialogi.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure FocusLostTick      (Sender : TObject);
+        /// <summary>Stosuje politykę ukrycia lub zakończenia zamiast domyślnego zamknięcia.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
+        /// <param name="Action">Polityka zamknięcia przekazana przez referencję; obsługa ustawia caNone podczas ukrywania okna.</param>
         Procedure FormClose          (Sender : TObject; Var Action : TCloseAction);
+        /// <summary>Zwalnia obiekty formularza i kończy powiązania zdarzeń.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure FormDestroy        (Sender : TObject);
+        /// <summary>Odbiera ConPTY i IPC oraz aktualizuje widoki i stan sesji.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure PollTerminal       (Sender : TObject);
+        /// <summary>Aktywuje sesję wybranej karty.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure TabChanged         (Sender : TObject);
+        /// <summary>Otwiera zmianę nazwy karty po dwukliku etykiety.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure TabDoubleClick     (Sender : TObject);
       Private
+        /// <summary>Ostatni stan aktywności wykorzystany do odświeżenia paska kart.</summary>
         fLastTabActivity : String;
+        /// <summary>Kolejka identyfikatorów kart oczekujących na bezpieczne zamknięcie.</summary>
         fPendingTabClose : TQueue<String>;
+        /// <summary>Indeks karty aktualnie wskazywanej przez wskaźnik.</summary>
         fHoverTab        : Integer;
+        /// <summary>Żądanie ponownego zaprezentowania kompozycji okna.</summary>
         fLayeredDirty    : Boolean;
+        /// <summary>Ochrona przed rekurencyjnym składaniem obrazu okna.</summary>
         fComposing       : Boolean;
+        /// <summary>Bitmapa nieprzezroczystych kontrolek i paska kart.</summary>
         fChromeSurface   : TBitmap;
+        /// <summary>Własna bitmapa końcowego obrazu okna.</summary>
         fWindowSurface   : TBitmap;
+        /// <summary>Bitmapa złożonych paneli terminala.</summary>
         fTerminalSurface : TBitmap;
+        /// <summary>Zleca kompozycję okna po zmianie obrazu terminala.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure VisualChanged   (Sender : TObject);
+        /// <summary>Rysuje kartę na wskazanym płótnie, również podczas kompozycji z alfą.</summary>
+        /// <param name="Canvas">Pożyczone płótno VCL; operacja rysuje bez przejmowania jego własności.</param>
+        /// <param name="Index">Indeks elementu liczony od zera; musi wskazywać istniejącą pozycję kolekcji.</param>
+        /// <param name="Bounds">Granice obszaru rysowania w pikselach.</param>
+        /// <param name="Active">True oznacza aktywną kartę podczas rysowania.</param>
         Procedure PaintTerminalTab(Canvas : TCanvas; Index : Integer; Const Bounds : TRect; Active : Boolean);
+        /// <summary>Składa kontrolki i terminal z alfą oraz prezentuje obraz przez UpdateLayeredWindow.</summary>
         Procedure PresentLayeredWindow;
+        /// <summary>Obsługuje odroczone zamknięcie karty wskazanej przyciskiem.</summary>
+        /// <param name="Message">Komunikat Windows przekazywany przez referencję; obsługa może ustawić jego wynik.</param>
         Procedure WMCloseTabButton(Var Message : TMessage); Message WM_APP + 44;
       Private
+        /// <summary>Cel pliku zapamiętany przy otwieraniu menu Quick Open.</summary>
         fPopupQuickOpen     : TQuickOpenTarget;
+        /// <summary>Identyfikator sesji, z której pochodzi cel menu Quick Open.</summary>
         fPopupQuickSession  : String;
+        /// <summary>Odnośnik zapamiętany przy otwieraniu menu terminala.</summary>
         fPopupLink          : String;
+        /// <summary>Własna kolejka oczekujących komunikatów użytkownika.</summary>
         fNotificationQueue  : TQueue<String>;
+        /// <summary>HWND odbierający zdarzenia powiadomień zasobnika.</summary>
         fNotificationWindow : HWND;
+        /// <summary>Informacja o utworzeniu natywnej ikony powiadomień.</summary>
         fNotificationAdded  : Boolean;
+        /// <summary>Pożyczony odbiorca tytułu i treści powiadomienia.</summary>
         fOnNotification     : TGuakeNotificationEvent;
+        /// <summary>Ostatni stan autostartu zastosowany do rejestru.</summary>
         fAutoStartState     : Boolean;
+        /// <summary>Pożyczona usługa pojedynczej instancji i poleceń IPC.</summary>
         fInstance           : TGuakeInstance;
+        /// <summary>Własny kontroler kart, podziałów i procesów terminalowych.</summary>
         fController         : TTerminalController;
+        /// <summary>Mapowanie pożyczonych sesji na należące do kontrolek ramki terminali.</summary>
         fViews              : TDictionary<TTerminalSession, TfraTerminal>;
+        /// <summary>Pożyczona kontrolka korzenia dynamicznego drzewa terminali.</summary>
         fRootView           : TControl;
+        /// <summary>Okno wyszukiwania należące do formularza głównego.</summary>
         fSearch             : TfrmSearch;
+        /// <summary>Blokada rekurencyjnych zdarzeń przebudowy kart.</summary>
         fUpdatingTabs       : Boolean;
+        /// <summary>Ochrona przed rekurencyjnym odpytywaniem sesji i IPC.</summary>
         fPolling            : Boolean;
+        /// <summary>Opisy konfliktów i błędów rejestracji globalnych skrótów.</summary>
         fHotkeyErrors       : String;
-        Procedure TerminalCtrlClick(Sender : TObject; x, y : Integer; Var Handled : Boolean);
-        Function  QuickOpenTarget  (Frame : TfraTerminal; x, y : Integer; Out Target : TQuickOpenTarget) : Boolean;
-        /// <summary>Executes an editor command only for a previously resolved, existing local file.</summary>
+        /// <summary>Rozpoznaje plik pod Ctrl+klik i uruchamia Quick Open.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
+        /// <param name="x">Pozioma współrzędna w pikselach układu kontrolki.</param>
+        /// <param name="y">Pionowa współrzędna w pikselach układu kontrolki.</param>
+        /// <param name="Handled">Flaga przejęcia zdarzenia; ustawienie True zatrzymuje dalszą obsługę.</param>
+        Procedure TerminalCtrlClick    (Sender : TObject; x, y : Integer; Var Handled : Boolean);
+        /// <summary>Szuka istniejącego pliku i współrzędnych diagnostyki w terminalu.</summary>
+        /// <param name="Frame">Pożyczony widok terminala, z którego odczytywane są ścieżka i pozycja kursora.</param>
+        /// <param name="x">Pozioma współrzędna w pikselach układu kontrolki.</param>
+        /// <param name="y">Pionowa współrzędna w pikselach układu kontrolki.</param>
+        /// <param name="Target">Rozpoznany cel Quick Open; zawiera istniejącą ścieżkę i współrzędne źródła.</param>
+        /// <returns>True po rozpoznaniu celu w parametrze Target.</returns>
+        Function  QuickOpenTarget      (Frame : TfraTerminal; x, y : Integer; Out Target : TQuickOpenTarget) : Boolean;
+        /// <summary>Uruchamia edytor dla wcześniej rozpoznanego pliku.</summary>
+        /// <param name="Frame">Pożyczony widok terminala dostarczający katalog roboczy dla polecenia edytora.</param>
+        /// <param name="Target">Rozpoznany cel Quick Open; zawiera istniejącą ścieżkę i współrzędne źródła.</param>
         Procedure OpenQuickTarget      (Frame : TfraTerminal; Const Target : TQuickOpenTarget);
+        /// <summary>Uruchamia polecenie zdarzenia w kontekście aktywnej sesji.</summary>
+        /// <param name="Value">Polecenie hooka; pusty ciąg nie uruchamia procesu.</param>
         Procedure ExecuteConfiguredHook(Const Value : String);
+        /// <summary>Kolejkuje komunikat zasobnika i zdarzenia powiadomienia.</summary>
+        /// <param name="Text">Tekst Unicode przetwarzany przez operację; pusty ciąg nie zawiera znaków do przetworzenia.</param>
         Procedure ShowNotification     (Const Text : String);
+        /// <summary>Wyświetla następny komunikat, gdy poprzedni jest zakończony.</summary>
         Procedure ShowNextNotification;
+        /// <summary>Usuwa tymczasową ikonę powiadomienia.</summary>
         Procedure DeleteNotificationIcon;
+        /// <summary>Obsługuje zakończenie lub zamknięcie powiadomienia Windows.</summary>
+        /// <param name="Message">Komunikat Windows przekazywany przez referencję; obsługa może ustawić jego wynik.</param>
         Procedure WMNotification       (Var Message : TMessage); Message WM_APP + 43;
-        Function  StartupMessage                            : String;
+        /// <summary>Buduje komunikat uruchomienia z bieżącym skrótem bez znaczników GTK.</summary>
+        /// <returns>Tekst powiadomienia o uruchomieniu.</returns>
+        Function  StartupMessage                                                                             : String;
+        /// <summary>Wczytuje JSON poleceń i buduje zależne od danych menu.</summary>
         Procedure LoadCustomCommands;
+        /// <summary>Odłącza widoki przed zniszczeniem sesji, procesów i buforów.</summary>
         Procedure ClearTerminalViews;
+        /// <summary>Przebudowuje karty i widoki po zmianie struktury sesji.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure ControllerChanged    (Sender : TObject);
+        /// <summary>Buduje dynamiczne widoki terminali i podziałów z drzewa kontrolera.</summary>
         Procedure RenderTerminalTree;
+        /// <summary>Odświeża etykiety kart i tytuł okna według sesji.</summary>
         Procedure UpdateTerminalTitles;
+        /// <summary>Wybiera sesję aktywowanego panelu.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure TerminalActivated    (Sender : TObject);
+        /// <summary>Dopasowuje skrót i odracza akcję do zakończenia KeyDown.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
+        /// <param name="Key">Kod klawisza lub znak; zero oznacza przejęcie zdarzenia przez obsługę.</param>
+        /// <param name="Shift">Zestaw aktywnych modyfikatorów i przycisków myszy dla tego zdarzenia.</param>
+        /// <param name="Handled">Flaga przejęcia zdarzenia; ustawienie True zatrzymuje dalszą obsługę.</param>
         Procedure TerminalShortcut     (Sender : TObject; Key : Word; Shift : TShiftState; Var Handled : Boolean);
+        /// <summary>Rejestruje skróty i zbiera konflikty bez zatrzymywania terminala.</summary>
         Procedure RegisterGlobalHotkeys;
+        /// <summary>Obsługuje globalny skrót przełączenia lub aktywacji.</summary>
+        /// <param name="Message">Komunikat Windows przekazywany przez referencję; obsługa może ustawić jego wynik.</param>
         Procedure WMHotKey             (Var Message : TMessage); Message WM_HOTKEY;
+        /// <summary>Wykonuje lokalny skrót przekazany komunikatem po KeyDown.</summary>
+        /// <param name="Message">Komunikat Windows przekazywany przez referencję; obsługa może ustawić jego wynik.</param>
         Procedure WMTerminalAction     (Var Message : TMessage); Message WM_APP + 42;
+        /// <summary>Otwiera obsługiwany adres w aplikacji systemowej.</summary>
+        /// <param name="Value">Adres do normalizacji i otwarcia; nieobsługiwany schemat jest odrzucany.</param>
         Procedure OpenExternalLink     (Const Value : String);
+        /// <summary>Zaznacza zakres dopasowany przez wyszukiwanie.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure SearchMatched        (Sender : TObject);
+        /// <summary>Kończy aplikację według polityki potwierdzenia i zapisu.</summary>
+        /// <param name="AskConfirmation">True uwzględnia wymagane potwierdzenie zamknięcia.</param>
         Procedure ExitApplication      (AskConfirmation : Boolean);
-        Function  ConfirmClose         (Quitting : Boolean) : Boolean;
+        /// <summary>Sprawdza zgodę na zamknięcie programu lub karty.</summary>
+        /// <param name="Quitting">True sprawdza zamknięcie aplikacji; False aktywnej karty.</param>
+        /// <returns>True po akceptacji albo bez wymaganego pytania; False po odmowie.</returns>
+        Function  ConfirmClose         (Quitting : Boolean)                                                  : Boolean;
       Private
+        /// <summary>Pożyczony obiekt preferencji współdzielony z aplikacją.</summary>
         fSettings           : TGuakeSettings;
+        /// <summary>Pożyczona usługa tłumaczeń interfejsu.</summary>
         fLocalizer          : TGuakeLocalization;
+        /// <summary>Pożyczony logger oryginalnych wyjątków.</summary>
         fLog                : TGuakeLog;
+        /// <summary>Pożyczony odbiorca poleceń głównego okna.</summary>
         fOnCommand          : TGuakeCommandEvent;
+        /// <summary>Stan pełnoekranowego trybu okna.</summary>
         fFullScreen         : Boolean;
+        /// <summary>Informacja o trwającej animacji rozwijania lub panelu szczegółów.</summary>
         fAnimating          : Boolean;
+        /// <summary>Docelowa widoczność okna po zakończeniu animacji.</summary>
         fAnimationTarget    : Boolean;
+        /// <summary>Postęp animacji okna od 0 do 1.</summary>
         fAnimationProgress  : Double;
+        /// <summary>Znacznik ostatniego kroku animacji w milisekundach.</summary>
         fAnimationTick      : UInt64;
+        /// <summary>Docelowa geometria rozwiniętego okna w pikselach ekranu.</summary>
         fAnimationBounds    : TRect;
+        /// <summary>Ochrona istniejącego pliku sesji po nieudanym odtworzeniu.</summary>
         fSessionSaveBlocked : Boolean;
+        /// <summary>Ostatni poprawnie zapisany opis sesji JSON.</summary>
         fLastSavedState     : String;
+        /// <summary>Geometria okna sprzed wejścia w pełny ekran.</summary>
         fSavedBounds        : TRect;
+        /// <summary>Przywraca fokus aktywnemu panelowi widocznego terminala.</summary>
         Procedure FocusTerminal;
+        /// <summary>Odtwarza fokus po zakończeniu dialogu lub menu.</summary>
         Procedure RestoreTerminalFocus;
+        /// <summary>Sprawdza aktywność głównego okna terminala.</summary>
+        /// <returns>True, gdy główne okno terminala jest pierwszoplanowe.</returns>
         Function  HasTerminalFocus     : Boolean;
+        /// <summary>Sprawdza przynależność okna pierwszoplanowego do procesu.</summary>
+        /// <returns>True także dla własnych dialogów Guake.</returns>
         Function  OwnsForegroundWindow : Boolean;
+        /// <summary>Dobiera kompozycję tła, zachowując nieprzezroczysty tekst i kontrolki.</summary>
         Procedure ApplyOpacity;
+        /// <summary>Wyznacza ścieżkę zapisu sesji użytkownika.</summary>
+        /// <returns>Pełna ścieżka pliku sesji.</returns>
         Function  SessionFileName      : String;
+        /// <summary>Stosuje preferencje do okna, widoków i integracji systemowych.</summary>
+        /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure SettingsChanged(Sender : TObject);
+        /// <summary>Podłącza odbiorcę poleceń okna.</summary>
+        /// <param name="Value">Nowy odbiorca poleceń; nil odłącza dotychczasowy callback.</param>
         Procedure SetOnCommand   (Const Value : TGuakeCommandEvent);
       Protected
+        /// <summary>Uzupełnia parametry tworzenia natywnego okna.</summary>
+        /// <param name="Params">Parametry tworzenia HWND przekazywane przez referencję do uzupełnienia.</param>
         Procedure CreateParams(Var Params : TCreateParams); Override;
+        /// <summary>Tworzy HWND i odtwarza ustawienia wymagające uchwytu.</summary>
+        /// <permission cref="System.Classes.MainThreadID">Wywoływać w głównym wątku VCL.</permission>
         Procedure CreateWnd; Override;
+        /// <summary>Obsługuje komunikaty Windows wymagane przez widok i integrację terminala.</summary>
+        /// <param name="Message">Komunikat Windows przekazywany przez referencję; obsługa może ustawić jego wynik.</param>
         Procedure WndProc     (Var Message : TMessage); Override;
       Public
-        /// <summary>Starts the default ConPTY tab, native hotkeys and session polling.</summary>
-        /// <summary>Executes an accepted command on the VCL thread.</summary>
+        /// <summary>Wykonuje zaakceptowane IPC w wątku VCL bez traktowania JSON jako kodu.</summary>
+        /// <param name="Command">Zaakceptowany tekst żądania JSON odczytany z kolejki IPC.</param>
         Procedure ExecuteIPCCommand(Const Command : String);
-        /// <summary>The DPR owns the single-instance transport; the form borrows it.</summary>
+        /// <summary>Pożyczona usługa pojedynczej instancji i poleceń IPC.</summary>
+        /// <value>Pożyczona instancja transportu IPC; nil odłącza obsługę poleceń między procesami.</value>
         Property Instance : TGuakeInstance Read fInstance Write fInstance;
+        /// <summary>Tworzy kontroler i uruchamia nową lub zapisaną sesję.</summary>
         Procedure StartTerminal;
-        /// <summary>Detaches views before destroying session-owned processes and buffers.</summary>
+        /// <summary>Odłącza widoki i zamyka procesy należące do kontrolera.</summary>
         Procedure StopTerminal;
+        /// <summary>Wykonuje działanie identyfikowane kluczem skrótu.</summary>
+        /// <param name="Action">Identyfikator klucza skrótu wskazujący akcję do wykonania.</param>
         Procedure ExecuteTerminalAction(Action : TGuakeSetting);
+        /// <summary>Wyszukuje widok aktywnego liścia.</summary>
+        /// <returns>Widok aktywnej sesji albo nil bez aktywnego panelu.</returns>
         Function  ActiveTerminalFrame : TfraTerminal;
-        Property Controller : TTerminalController Read fController;
-        /// <summary>Registration failures for unavailable global shortcuts; terminal startup remains operational.</summary>
+        /// <summary>Własny kontroler kart, podziałów i procesów terminalowych.</summary>
+        /// <value>Pożyczony kontroler należący do formularza; nil przed uruchomieniem terminala.</value>
+        Property Controller   : TTerminalController Read fController;
+        /// <summary>Opisy konfliktów i błędów rejestracji globalnych skrótów.</summary>
+        /// <value>Lista konfliktów rejestracji skrótów; pusty ciąg oznacza brak błędów.</value>
         Property HotkeyErrors : String Read fHotkeyErrors;
-        Procedure Bind(Settings : TGuakeSettings; Localizer : TGuakeLocalization = Nil; Log : TGuakeLog = Nil);
+        /// <summary>Podłącza współdzielone ustawienia i usługi bez przejmowania własności.</summary>
+        /// <param name="Settings">Pożyczone ustawienia używane przez obiekt; muszą żyć co najmniej tak długo jak jego powiązanie.</param>
+        /// <param name="Localizer">Pożyczony katalog tłumaczeń; nil pozostawia teksty źródłowe.</param>
+        /// <param name="Log">Pożyczony logger; nil wyłącza przekazywanie wyjątków do tej usługi.</param>
+        /// <permission cref="System.Classes.MainThreadID">Wywoływać w głównym wątku VCL.</permission>
+        Procedure Bind              (Settings : TGuakeSettings; Localizer : TGuakeLocalization = Nil; Log : TGuakeLog = Nil);
+        /// <summary>Stosuje preferencje do geometrii, wyglądu i zachowania widoku.</summary>
+        /// <permission cref="System.Classes.MainThreadID">Wywoływać w głównym wątku VCL.</permission>
         Procedure ApplySettings;
-        /// <summary>Builds the native UI with opaque controls and premultiplied terminal background alpha.</summary>
-        Procedure RenderWindow(Destination : TBitmap);
-        /// <summary>Close-button bounds in native tab-bar coordinates.</summary>
+        /// <summary>Rysuje bieżące okno do przekazanej bitmapy.</summary>
+        /// <param name="Destination">Pożyczona bitmapa docelowa; operacja aktualizuje jej zawartość.</param>
+        /// <permission cref="System.Classes.MainThreadID">Wywoływać w głównym wątku VCL.</permission>
+        Procedure RenderWindow      (Destination : TBitmap);
+        /// <summary>Wyznacza granice przycisku zamknięcia w układzie paska kart.</summary>
+        /// <param name="Index">Indeks elementu liczony od zera; musi wskazywać istniejącą pozycję kolekcji.</param>
+        /// <returns>Prostokąt przycisku wskazanej karty.</returns>
         Function  TabCloseRect      (Index : Integer) : TRect;
+        /// <summary>Pokazuje lub ukrywa terminal z uwzględnieniem animacji i monitora.</summary>
+        /// <param name="Value">True pokazuje terminal; False rozpoczyna jego ukrywanie.</param>
+        /// <permission cref="System.Classes.MainThreadID">Wywoływać w głównym wątku VCL.</permission>
         Procedure SetTerminalVisible(Value : Boolean);
+        /// <summary>Przełącza widoczność albo przywraca fokus według preferencji refocus.</summary>
         Procedure ToggleVisibility;
+        /// <summary>Przełącza pełny ekran i zachowuje geometrię powrotu.</summary>
+        /// <param name="Value">True przełącza na pełny ekran; False przywraca zapisany rozmiar okna.</param>
         Procedure SetFullScreen     (Value : Boolean);
+        /// <summary>Pożyczony odbiorca tytułu i treści powiadomienia.</summary>
+        /// <value>Opcjonalny odbiorca powiadomień; nil pozostawia obsługę systemowemu zasobnikowi.</value>
         Property OnNotification : TGuakeNotificationEvent Read fOnNotification Write fOnNotification;
+        /// <summary>Pożyczony odbiorca poleceń głównego okna.</summary>
+        /// <value>Opcjonalny odbiorca poleceń okna; nil wyłącza przekazywanie callbacków.</value>
         Property OnCommand      : TGuakeCommandEvent Read fOnCommand Write SetOnCommand;
     End;
 
@@ -231,14 +542,14 @@ Implementation
     TTabControlAccess = Class(TTabControl)
     End;
 
-/// <summary>Data-dependent menu row that keeps tab identity separate from user-visible hints.</summary>
+/// <summary>Dynamiczna pozycja listy kart przechowująca stały identyfikator karty niezależnie od etykiety.</summary>
 
     TTabListItem = Class(TMenuItem)
       Public
         TabId : String;
     End;
 
-/// <summary>A menu entry created from user command data, rather than static form layout.</summary>
+/// <summary>Dynamiczna pozycja menu utworzona na podstawie polecenia użytkownika.</summary>
 
     TCustomCommandItem = Class(TMenuItem)
       Public
@@ -247,7 +558,8 @@ Implementation
 
 {$R *.dfm}
 
-/// <summary>Connects the inherited double-click event without streaming an unpublished DFM property.</summary>
+/// <summary>Inicjalizuje stan formularza i zdarzenia niewystawiane przez DFM.</summary>
+/// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
 
   Procedure TfrmMain.FormCreate(Sender : TObject);
     Begin
@@ -366,7 +678,7 @@ Implementation
       trayIcon.Visible := (fController <> Nil) And fSettings.General.UseTrayicon;
     End;
 
-/// <summary>Selects per-pixel background composition after settings changes and HWND recreation.</summary>
+/// <summary>Dobiera kompozycję tła, zachowując nieprzezroczysty tekst i kontrolki.</summary>
 
   Procedure TfrmMain.ApplyOpacity;
     Var
@@ -531,6 +843,8 @@ Implementation
       End;
     End;
 
+/// <summary>Składa kontrolki i terminal z alfą oraz prezentuje obraz przez UpdateLayeredWindow.</summary>
+
   Procedure TfrmMain.PresentLayeredWindow;
     Var
       Position : TPoint;
@@ -557,7 +871,8 @@ Implementation
       fLayeredDirty := False;
     End;
 
-/// <summary>Keeps the terminal owned by the tray-only VCL proxy across HWND recreation.</summary>
+/// <summary>Uzupełnia parametry tworzenia natywnego okna.</summary>
+/// <param name="Params">Parametry tworzenia HWND przekazywane przez referencję do uzupełnienia.</param>
 
   Procedure TfrmMain.CreateParams(Var Params : TCreateParams);
     Begin
@@ -629,7 +944,8 @@ Implementation
       ExitApplication(True);
     End;
 
-/// <summary>Stops all terminals through the normal session-save path and terminates the VCL message loop.</summary>
+/// <summary>Kończy aplikację według polityki potwierdzenia i zapisu.</summary>
+/// <param name="AskConfirmation">True uwzględnia wymagane potwierdzenie zamknięcia.</param>
 
   Procedure TfrmMain.ExitApplication(AskConfirmation : Boolean);
     Begin
@@ -664,9 +980,8 @@ Implementation
       miSearch.Enabled          := Assigned(Value);
     End;
 
-/// <summary>Updates context actions from the active session without enabling unimplemented integrations.</summary>
-
-/// <summary>Uses the same action dispatch for shell-specific menu items and keyboard shortcuts.</summary>
+/// <summary>Otwiera kartę z powłoką wybranej pozycji menu.</summary>
+/// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
 
   Procedure TfrmMain.ShellTabClick(Sender : TObject);
     Begin
@@ -688,7 +1003,8 @@ Implementation
       tabListMenu.Popup(Point.x, Point.y);
     End;
 
-/// <summary>Builds only the data-dependent tab list and selects by stable tab identity.</summary>
+/// <summary>Buduje listę kart z aktualnych danych i stałych identyfikatorów.</summary>
+/// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
 
   Procedure TfrmMain.TabListPopup(Sender : TObject);
     Var
@@ -724,7 +1040,8 @@ Implementation
           End;
     End;
 
-/// <summary>Opens supported URI schemes through the Windows default application.</summary>
+/// <summary>Otwiera obsługiwany adres w aplikacji systemowej.</summary>
+/// <param name="Value">Adres do normalizacji i otwarcia; nieobsługiwany schemat jest odrzucany.</param>
 
   Procedure TfrmMain.OpenExternalLink(Const Value : String);
     Var
@@ -747,7 +1064,8 @@ Implementation
         OpenExternalLink(fPopupLink);
     End;
 
-/// <summary>Builds the original startup message without GTK markup.</summary>
+/// <summary>Buduje komunikat uruchomienia z bieżącym skrótem bez znaczników GTK.</summary>
+/// <returns>Tekst powiadomienia o uruchomieniu.</returns>
 
   Function TfrmMain.StartupMessage : String;
     Var
@@ -1234,7 +1552,9 @@ Implementation
       End;
     End;
 
-/// <summary>Slides without resizing ConPTY, clips to the final window slot, and supports reversing in flight.</summary>
+/// <summary>Pokazuje lub ukrywa terminal z uwzględnieniem animacji i monitora.</summary>
+/// <param name="Value">True pokazuje terminal; False rozpoczyna jego ukrywanie.</param>
+/// <permission cref="System.Classes.MainThreadID">Wywoływać w głównym wątku VCL.</permission>
 
   Procedure TfrmMain.SetTerminalVisible(Value : Boolean);
     Begin
@@ -1323,7 +1643,7 @@ Implementation
         End;
     End;
 
-/// <summary>Refocuses a visible terminal when requested; an explicit hide always remains available through CLI.</summary>
+/// <summary>Przełącza widoczność albo przywraca fokus według preferencji refocus.</summary>
 
   Procedure TfrmMain.ToggleVisibility;
     Begin
@@ -1353,7 +1673,7 @@ Implementation
       Result := ProcessID = GetCurrentProcessId;
     End;
 
-/// <summary>Restores the active input pane without rerunning the show hook or restarting animation.</summary>
+/// <summary>Przywraca fokus aktywnemu panelowi widocznego terminala.</summary>
 
   Procedure TfrmMain.FocusTerminal;
     Var
@@ -1399,7 +1719,8 @@ Implementation
       RestoreTerminalFocus;
     End;
 
-/// <summary>Defers evaluation until Windows has selected the next foreground window; lazy mode waits 300 ms.</summary>
+/// <summary>Uruchamia ocenę ukrywania po utracie aktywności.</summary>
+/// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
 
   Procedure TfrmMain.FormDeactivate(Sender : TObject);
     Begin
@@ -1801,7 +2122,8 @@ Implementation
       RestoreTerminalFocus;
     End;
 
-/// <summary>Dispatches protocol actions without evaluating JSON as executable code.</summary>
+/// <summary>Wykonuje zaakceptowane IPC w wątku VCL bez traktowania JSON jako kodu.</summary>
+/// <param name="Command">Zaakceptowany tekst żądania JSON odczytany z kolejki IPC.</param>
 
   Procedure TfrmMain.ExecuteIPCCommand(Const Command : String);
     Var
@@ -1962,7 +2284,7 @@ Implementation
       End;
     End;
 
-/// <summary>Registers each shortcut independently; unavailable shortcuts are reported without stopping sessions.</summary>
+/// <summary>Rejestruje skróty i zbiera konflikty bez zatrzymywania terminala.</summary>
 
   Procedure TfrmMain.RegisterGlobalHotkeys;
 

@@ -1,5 +1,5 @@
 ﻿{$StackFrames On}
-/// <summary>Owns a Windows pseudoconsole, a kill-on-close process job and independent input/output pumps.</summary>
+/// <summary>Zarządza pseudokonsolą Windows, zadaniem procesów i niezależnymi pompami wejścia oraz wyjścia.</summary>
 Unit Guake.ConPTY;
 
 Interface
@@ -8,64 +8,136 @@ Interface
     Winapi.Windows, System.SysUtils, System.Classes, System.SyncObjs;
 
   Type
+    /// <summary>Właściciel pseudokonsoli, zadania procesów i kolejek I/O.</summary>
+    /// <remarks>Pompy chronią kolejki sekcją krytyczną; zatrzymanie kończy zadanie i opróżnia wyjście.</remarks>
+    /// <threadsafety static="true" instance="false"/>
+    /// <remarks><para>Pompy obsługują potoki poza wątkiem interfejsu. Send, ReadAvailable i odczyt błędu chronią kolejki blokadą.</para><para>Tworzenie, zmiana rozmiaru i niszczenie wymagają serializacji przez właściciela sesji.</para></remarks>
     TConPtySession = Class;
+
+/// <summary>Dedykowany wątek odbioru albo wysyłania bajtów ConPTY.</summary>
+/// <remarks>Sesja jest pożyczona; kończy i zwalnia pompę przed zamknięciem jej uchwytów.</remarks>
 
     TConPtyPump = Class(TThread)
       Private
+        /// <summary>Pożyczona sesja będąca właścicielem tej pompy.</summary>
         fSession : TConPtySession;
+        /// <summary>Wybór kierunku pompy: odczyt lub zapis.</summary>
         fReading : Boolean;
       Protected
+        /// <summary>Uruchamia pracę dedykowanego wątku pompy ConPTY.</summary>
         Procedure Execute; Override;
       Public
-        /// <summary>Initializes this service and acquires the resources whose lifetime it owns.</summary>
+        /// <summary>Tworzy pompę wejścia albo wyjścia powiązaną z sesją ConPTY.</summary>
+        /// <param name="Session">Pożyczona sesja ConPTY, której kolejki i uchwyty obsługuje pompa; nie może być nil.</param>
+        /// <param name="Reading">True tworzy pompę odbiorczą; False pompę wysyłającą.</param>
         Constructor Create(Session : TConPtySession; Reading : Boolean);
     End;
 
+/// <summary>Właściciel pseudokonsoli, zadania procesów i kolejek I/O.</summary>
+/// <remarks>Pompy chronią kolejki sekcją krytyczną; zatrzymanie kończy zadanie i opróżnia wyjście.</remarks>
+/// <threadsafety static="true" instance="false"/>
+/// <remarks><para>Pompy obsługują potoki poza wątkiem interfejsu. Send, ReadAvailable i odczyt błędu chronią kolejki blokadą.</para><para>Tworzenie, zmiana rozmiaru i niszczenie wymagają serializacji przez właściciela sesji.</para></remarks>
+
     TConPtySession = Class
       Private
+        /// <summary>Natywny uchwyt pseudokonsoli HPCON należący do sesji.</summary>
         fPty       : THandle;
+        /// <summary>Uchwyt głównego procesu powłoki.</summary>
         fProcess   : THandle;
+        /// <summary>Uchwyt zadania kończącego procesy sesji po zamknięciu.</summary>
         fJob       : THandle;
+        /// <summary>Uchwyt zapisu wejścia pseudokonsoli.</summary>
         fInput     : THandle;
+        /// <summary>Uchwyt odczytu wyjścia pseudokonsoli.</summary>
         fOutput    : THandle;
+        /// <summary>Identyfikator głównego procesu powłoki Windows.</summary>
         fProcessId : Cardinal;
+        /// <summary>Własny wątek odbiorczy pseudokonsoli.</summary>
         fReader    : TConPtyPump;
+        /// <summary>Własny wątek wysyłający dane pseudokonsoli.</summary>
         fWriter    : TConPtyPump;
+        /// <summary>Własna sekcja krytyczna chroniąca kolejki lub zapis logu.</summary>
         fLock      : TCriticalSection;
+        /// <summary>Zdarzenie budzenia wątku po zakolejkowaniu wejścia.</summary>
         fWake      : TEvent;
+        /// <summary>Bufor bajtów odebranych przez wątek ConPTY.</summary>
         fReceived  : TMemoryStream;
+        /// <summary>Bufor bajtów oczekujących na zapis do ConPTY.</summary>
         fPending   : TMemoryStream;
+        /// <summary>Stan zatrzymywania pomp i uchwytów ConPTY.</summary>
         fStopping  : Boolean;
+        /// <summary>Pierwszy zapamiętany błąd pompy ConPTY.</summary>
         fError     : String;
+        /// <summary>Zapamiętuje pierwszy błąd pompy i sygnalizuje zatrzymanie.</summary>
+        /// <param name="Message">Opis pierwszego błędu pompy zapamiętywany pod ochroną blokady.</param>
         Procedure Fail(Const Message : String);
+        /// <summary>Odbiera bajty ConPTY do bufora chronionego blokadą.</summary>
         Procedure ReadLoop;
+        /// <summary>Wysyła kolejkę bajtów w dedykowanym wątku ConPTY.</summary>
         Procedure WriteLoop;
+        /// <summary>Odczytuje opis błędu pod ochroną blokady.</summary>
+        /// <returns>Pierwszy zapamiętany błąd albo pusty ciąg.</returns>
         Function  GetError : String;
       Public
-        /// <summary>Initializes this service and acquires the resources whose lifetime it owns.</summary>
-        Constructor    Create(Const Executable, Arguments, Directory : String; Columns, Rows : Integer; Environment : TStrings = Nil);
-        /// <summary>Releases owned resources; borrowed settings and view references are not freed.</summary>
+        /// <summary>Tworzy pseudokonsolę, uruchamia powłokę w zadaniu procesów i rozpoczyna pompy I/O.</summary>
+        /// <param name="Executable">Ścieżka programu wykonywalnego uruchamianej powłoki lub aplikacji.</param>
+        /// <param name="Arguments">Argumenty uruchomienia bez powtórzenia ścieżki programu.</param>
+        /// <param name="Directory">Katalog roboczy operacji; pusty ciąg uruchamia domyślny wybór lokalizacji.</param>
+        /// <param name="Columns">Liczba kolumn terminala, dodatnia; nie obejmuje historii.</param>
+        /// <param name="Rows">Liczba widocznych wierszy terminala, dodatnia.</param>
+        /// <param name="Environment">Pożyczona lista dodatkowych zmiennych środowiska; nil zachowuje środowisko odziedziczone.</param>
+        /// <exception cref="ENotSupportedException">System nie udostępnia wymaganych funkcji ConPTY.</exception>
+        /// <exception cref="EArgumentOutOfRangeException">Liczba kolumn lub wierszy nie mieści się w zakresie 1–32767.</exception>
+        /// <exception cref="EFileNotFoundException">Plik wykonywalny powłoki nie istnieje.</exception>
+        /// <exception cref="EDirectoryNotFoundException">Niepusty katalog roboczy nie istnieje.</exception>
+        /// <exception cref="EArgumentException">Dodatkowe środowisko zawiera niepoprawny wpis.</exception>
+        /// <exception cref="EInvalidOpException">Układ STARTUPINFOEX nie odpowiada ABI Windows.</exception>
+        /// <exception cref="EOSError">Utworzenie pseudokonsoli, potoków, procesu lub zadania procesów kończy się błędem WinAPI.</exception>
+        Constructor    Create          (Const Executable, Arguments, Directory : String; Columns, Rows : Integer; Environment : TStrings = Nil);
+        /// <summary>Kończy zadanie procesów, zatrzymuje pompy i zwalnia uchwyty oraz kolejki ConPTY.</summary>
         Destructor     Destroy; Override;
-        /// <summary>Checks that the required pseudoconsole entry points exist in kernel32.</summary>
-        Class Function Supported : Boolean; Static;
-        /// <summary>Atomically drains queued pseudoconsole output without blocking on pipe input.</summary>
-        Function       ReadAvailable : TBytes;
-        /// <summary>Queues bytes for the dedicated input writer; enforces the session input queue limit.</summary>
-        Procedure      Send(Const Bytes : TBytes);
-        /// <summary>Encodes Unicode input as UTF-8 and queues it for the pseudoconsole writer.</summary>
-        Procedure SendText(Const Text : String);
-        Procedure Resize  (Columns, Rows : Integer);
-        /// <summary>Ends the process job, drains final console output and closes all session handles; safe to repeat.</summary>
+        /// <summary>Sprawdza wymagane punkty wejścia ConPTY w kernel32.</summary>
+        /// <returns>True, gdy system udostępnia wymagane funkcje.</returns>
+        Class Function Supported                                        : Boolean; Static;
+        /// <summary>Atomowo opróżnia kolejkę odbiorczą bez czekania na potomka.</summary>
+        /// <returns>Odebrane bajty albo pusta tablica.</returns>
+        /// <remarks>Kolejka lub zapis są chronione blokadą; niszczenie obiektu wymaga zakończenia wywołań z innych wątków.</remarks>
+        Function       ReadAvailable                                    : TBytes;
+        /// <summary>Dopisuje bajty wejścia do ograniczonej kolejki pompy ConPTY.</summary>
+        /// <param name="Bytes">Bajty strumienia; pusta tablica nie dostarcza nowych danych.</param>
+        /// <remarks>Nie czeka na odczyt danych przez powłokę; zapis do potoku wykonuje osobny wątek.</remarks>
+        /// <exception cref="EInvalidOpException">Sesja została zakończona albo kolejka wejścia przekroczyłaby 4 MiB.</exception>
+        /// <remarks>Kolejka lub zapis są chronione blokadą; niszczenie obiektu wymaga zakończenia wywołań z innych wątków.</remarks>
+        Procedure      Send            (Const Bytes : TBytes);
+        /// <summary>Koduje tekst do UTF-8 i kolejkuje go do ConPTY.</summary>
+        /// <param name="Text">Tekst Unicode przetwarzany przez operację; pusty ciąg nie zawiera znaków do przetworzenia.</param>
+        Procedure      SendText        (Const Text : String);
+        /// <summary>Zmienia geometrię terminala w kolumnach i wierszach.</summary>
+        /// <param name="Columns">Liczba kolumn terminala, dodatnia; nie obejmuje historii.</param>
+        /// <param name="Rows">Liczba widocznych wierszy terminala, dodatnia.</param>
+        /// <exception cref="EArgumentOutOfRangeException">Liczba kolumn lub wierszy nie mieści się w zakresie 1–32767.</exception>
+        /// <exception cref="EOSError">ResizePseudoConsole zgłasza błąd zmiany rozmiaru.</exception>
+        Procedure      Resize          (Columns, Rows : Integer);
+        /// <summary>Kończy zadanie procesów, opróżnia wyjście i zwalnia uchwyty; dopuszcza ponowne wywołanie.</summary>
         Procedure      Stop;
-        /// <summary>After process exit, closes the pseudoconsole and waits for the reader to queue all final output.</summary>
-        Procedure CompleteOutput;
-        /// <summary>Checks the child process handle without waiting for it to exit.</summary>
-        Function       Running : Boolean;
-        /// <summary>Returns the Windows process exit status, including STILL_ACTIVE for a live child.</summary>
-        Function       ExitCode : Cardinal;
-        /// <summary>Best-effort live Win64 shell directory, including a shell started by the wrapper.</summary>
-        Function CurrentDirectory(FindZshChild : Boolean = False) : String;
+        /// <summary>Po zakończeniu procesu zamyka pseudokonsolę i czeka na opróżnienie wyjścia.</summary>
+        /// <exception cref="EInvalidOpException">Proces powłoki nadal działa.</exception>
+        Procedure      CompleteOutput;
+        /// <summary>Sprawdza uchwyt procesu bez blokującego oczekiwania.</summary>
+        /// <returns>True, gdy proces potomny działa.</returns>
+        Function       Running                                          : Boolean;
+        /// <summary>Odczytuje kod zakończenia powłoki.</summary>
+        /// <returns>Kod potomka albo status WinAPI dla działającego procesu.</returns>
+        Function       ExitCode                                         : Cardinal;
+        /// <summary>Odczytuje katalog powłoki Win64 lub potomka wrappera.</summary>
+        /// <param name="FindZshChild">True szuka procesu zsh.exe w zadaniu wrappera zamiast ograniczać się do procesu głównego.</param>
+        /// <returns>Ścieżka albo pusty ciąg przy nieudanym odczycie.</returns>
+        Function       CurrentDirectory(FindZshChild : Boolean = False) : String;
+        /// <summary>Identyfikator głównego procesu powłoki Windows.</summary>
+        /// <value>Identyfikator głównego procesu uruchomionego w pseudokonsoli.</value>
         Property ProcessId : Cardinal Read fProcessId;
+        /// <summary>Ostatni komunikat błędu pompy wejścia lub wyjścia ConPTY.</summary>
+        /// <value>Pusty ciąg oznacza brak zarejestrowanego błędu.</value>
         Property ErrorText : String Read GetError;
     End;
 
@@ -76,7 +148,9 @@ Implementation
 
   Function ShellProcessImageName(Process : THandle; Flags : Cardinal; Name : PChar; Var Size : Cardinal) : BOOL; Stdcall; External 'kernel32.dll' Name 'QueryFullProcessImageNameW';
 
-/// <summary>Reads only the current-directory string from a same-user Win64 process.</summary>
+/// <summary>Odczytuje katalog roboczy procesu Win64 należącego do bieżącego użytkownika.</summary>
+/// <param name="Process">Pożyczony uchwyt procesu Win64 z prawem odczytu pamięci i informacji o procesie.</param>
+/// <returns>Ścieżka katalogu albo pusty ciąg, gdy odczyt jest niemożliwy.</returns>
 
   Function ReadShellDirectory(Process : THandle) : String;
     Type
@@ -120,7 +194,9 @@ Implementation
         Result := '';
     End;
 
-/// <summary>Uses the root shell or its Git-Zsh child; failures retain the last known session directory.</summary>
+/// <summary>Odczytuje katalog powłoki Win64 lub potomka wrappera.</summary>
+/// <param name="FindZshChild">True szuka procesu zsh.exe w zadaniu wrappera zamiast ograniczać się do procesu głównego.</param>
+/// <returns>Ścieżka albo pusty ciąg przy nieudanym odczycie.</returns>
 
   Function TConPtySession.CurrentDirectory(FindZshChild : Boolean) : String;
     Var
