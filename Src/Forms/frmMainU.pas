@@ -1,4 +1,4 @@
-﻿{$StackFrames On}
+{$StackFrames On}
 /// <summary>Obsługuje rozwijane okno terminala, układ sesji, zasobnik i skróty Windows.</summary>
 Unit frmMainU;
 
@@ -1957,18 +1957,7 @@ Implementation
       If animationTimer <> Nil Then
         animationTimer.Enabled := False;
       StopTerminal;
-      If fUpdater <> Nil Then
-        Begin
-          Try
-            If (fSettings <> Nil) And fSettings.General.AutoUpdate Then
-              fUpdater.InstallOnExit;
-          Except
-            On E : Exception Do
-              If fLog <> Nil Then
-                fLog.TryLogException(E, 'Install update after exit');
-          End;
-          FreeAndNil(fUpdater);
-        End;
+      FreeAndNil(fUpdater);
       FreeAndNil(fChromeSurface);
       FreeAndNil(fWindowSurface);
       FreeAndNil(fTerminalSurface);
@@ -2329,7 +2318,7 @@ Implementation
           fUpdater := TGuakeUpdater.Create;
         Try
           If fUpdater.Tick(fSettings.General.AutoUpdate) <> '' Then
-            ShowNotification('An update is ready and will be installed after Guake exits.');
+            ShowNotification('An update is ready and will be installed on the next start of Guake.');
         Except
           On E : Exception Do
             If fLog <> Nil Then

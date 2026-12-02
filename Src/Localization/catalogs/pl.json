@@ -2460,10 +2460,10 @@
     },
     {
       "context": "",
-      "singular": "An update is ready and will be installed after Guake exits.",
+      "singular": "An update is ready and will be installed on the next start of Guake.",
       "plural": "",
       "translations": [
-        "Aktualizacja jest gotowa i zostanie zainstalowana po zamknięciu Guake."
+        "Aktualizacja jest gotowa i zostanie zainstalowana przy następnym uruchomieniu Guake."
       ]
     },
     {
@@ -2532,10 +2532,10 @@
     },
     {
       "context": "",
-      "singular": "Automatically update Guake after exit",
+      "singular": "Automatically update Guake on startup",
       "plural": "",
       "translations": [
-        "Automatycznie aktualizuj Guake po zamknięciu programu"
+        "Automatycznie aktualizuj Guake przy uruchamianiu programu"
       ]
     },
     {
@@ -2636,10 +2636,10 @@
     },
     {
       "context": "",
-      "singular": "Check GitHub releases in the background and install verified updates after Guake exits.",
+      "singular": "Check GitHub releases in the background and install verified updates on the next start of Guake.",
       "plural": "",
       "translations": [
-        "Sprawdzaj wydania GitHub w tle i instaluj zweryfikowane aktualizacje po zamknięciu Guake."
+        "Sprawdzaj wydania GitHub w tle i instaluj zweryfikowane aktualizacje przy następnym uruchomieniu Guake."
       ]
     },
     {

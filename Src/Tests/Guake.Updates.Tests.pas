@@ -1,4 +1,4 @@
-﻿{$StackFrames On}
+{$StackFrames On}
 /// <summary>Sprawdza metadane aktualizacji, archiwum, odroczoną instalację i zachowanie danych użytkownika.</summary>
 Unit Guake.Updates.Tests;
 
@@ -18,6 +18,8 @@ Interface
         [TestCase('Wersje i źródło', 'Metadata')] [TestCase('SHA i archiwum', 'Archive')] [TestCase('Instalacja i dane', 'Install')] [TestCase('Odtwarzanie po błędzie', 'Rollback')] [TestCase('Oczekiwanie na zamknięcie', 'Wait')] Procedure ScriptScenario(Const Scenario : String);
         /// <summary>Sprawdza domyślne wyłączenie, zapis INI, powiązanie DFM i brak procesów przy wyłączonej opcji.</summary>
         [Test] Procedure SettingAndDisabledUpdater;
+        /// <summary>Sprawdza wybór najnowszej gotowej paczki przy uruchomieniu i pomijanie zainstalowanych, błędnych oraz starszych wydań.</summary>
+        [Test] Procedure PendingStageSelectionForStartup;
     End;
 
 Implementation
@@ -90,7 +92,6 @@ Implementation
         Assert.IsTrue(Preferences.ctlAutoUpdate.Checked);
         GetProcessHandleCount(GetCurrentProcess, Before);
         Assert.AreEqual('', Updater.Tick(False));
-        Updater.InstallOnExit;
         GetProcessHandleCount(GetCurrentProcess, After);
         Assert.AreEqual(Before, After);
       Finally
@@ -99,6 +100,58 @@ Implementation
         Settings.Free;
         If TFile.Exists(FileName) Then
           TFile.Delete(FileName);
+      End;
+    End;
+
+  Procedure TUpdateTests.PendingStageSelectionForStartup;
+    Var
+      Root      : String;
+      Target    : String;
+      OtherDir  : String;
+      StageOld  : String;
+      StageDone : String;
+      StageFail : String;
+      StageNew  : String;
+      StageHigh : String;
+      StageDiff : String;
+
+      Procedure WriteStage(Const Dir, Version, StageTarget : String; Installed, Failed : Boolean);
+        Begin
+          ForceDirectories(Dir);
+          TFile.WriteAllText(TPath.Combine(Dir, 'Guake-Update.ps1'), '# stub', TEncoding.UTF8);
+          TFile.WriteAllText(TPath.Combine(Dir, 'result.json'), '{"Status":"ready","Version":"' + Version + '"}', TEncoding.UTF8);
+          TFile.WriteAllText(TPath.Combine(Dir, 'manifest.json'),
+          '{"Version":"' + Version + '","Target":"' + StringReplace(StageTarget, '\', '\\', [rfReplaceAll]) + '","Files":[]}', TEncoding.UTF8);
+          If Installed Then
+            TFile.WriteAllText(TPath.Combine(Dir, 'installed.txt'), 'installed', TEncoding.UTF8);
+          If Failed Then
+            TFile.WriteAllText(TPath.Combine(Dir, 'failed.txt'), 'failed', TEncoding.UTF8);
+        End;
+
+    Begin
+      Root      := TPath.Combine(TPath.GetTempPath, 'Guake-Stage-Test-' + TPath.GetRandomFileName);
+      Target    := TPath.Combine(Root, 'app');
+      OtherDir  := TPath.Combine(Root, 'other');
+      StageOld  := TPath.Combine(Root, 'updates\old');
+      StageDone := TPath.Combine(Root, 'updates\done');
+      StageFail := TPath.Combine(Root, 'updates\fail');
+      StageNew  := TPath.Combine(Root, 'updates\new');
+      StageHigh := TPath.Combine(Root, 'updates\high');
+      StageDiff := TPath.Combine(Root, 'updates\diff');
+      Try
+        ForceDirectories(Target);
+        ForceDirectories(OtherDir);
+        WriteStage(StageOld, '1.0.68.101', Target, False, False);
+        WriteStage(StageDone, '1.0.90.100', Target, True, False);
+        WriteStage(StageFail, '1.0.95.100', Target, False, True);
+        WriteStage(StageDiff, '1.0.99.100', OtherDir, False, False);
+        Assert.AreEqual('', TGuakeUpdater.FindPendingStage(TPath.Combine(Root, 'updates'), Target, '1.0.68.101'));
+        WriteStage(StageNew, '1.0.69.102', Target, False, False);
+        WriteStage(StageHigh, '1.0.70.103', Target, False, False);
+        Assert.AreEqual(StageHigh, TGuakeUpdater.FindPendingStage(TPath.Combine(Root, 'updates'), Target, '1.0.68.101'));
+      Finally
+        If TDirectory.Exists(Root) Then
+          TDirectory.Delete(Root, True);
       End;
     End;
 

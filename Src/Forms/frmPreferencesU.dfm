@@ -1,4 +1,4 @@
-﻿object frmPreferences: TfrmPreferences
+object frmPreferences: TfrmPreferences
   Left = 0
   Top = 0
   Caption = 'Preferencje programu Guake'
@@ -110,7 +110,7 @@
           Width = 820
           Height = 36
           Tag = 137
-          Caption = 'Automatycznie aktualizuj Guake po zamknięciu programu'
+          Caption = 'Automatycznie aktualizuj Guake przy uruchamianiu programu'
           WordWrap = True
           OnClick = SettingChanged
         end

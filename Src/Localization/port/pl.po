@@ -261,14 +261,14 @@ msgstr "Nowa karta z powłoką"
 msgid "New tab as administrator"
 msgstr "Nowa karta jako administrator"
 
-msgid "Automatically update Guake after exit"
-msgstr "Automatycznie aktualizuj Guake po zamknięciu programu"
+msgid "Automatically update Guake on startup"
+msgstr "Automatycznie aktualizuj Guake przy uruchamianiu programu"
 
-msgid "Check GitHub releases in the background and install verified updates after Guake exits."
-msgstr "Sprawdzaj wydania GitHub w tle i instaluj zweryfikowane aktualizacje po zamknięciu Guake."
+msgid "Check GitHub releases in the background and install verified updates on the next start of Guake."
+msgstr "Sprawdzaj wydania GitHub w tle i instaluj zweryfikowane aktualizacje przy następnym uruchomieniu Guake."
 
-msgid "An update is ready and will be installed after Guake exits."
-msgstr "Aktualizacja jest gotowa i zostanie zainstalowana po zamknięciu Guake."
+msgid "An update is ready and will be installed on the next start of Guake."
+msgstr "Aktualizacja jest gotowa i zostanie zainstalowana przy następnym uruchomieniu Guake."
 
 msgid "New tabs appear after the current tab."
 msgstr "Otwieraj nowe karty za bieżącą kartą."

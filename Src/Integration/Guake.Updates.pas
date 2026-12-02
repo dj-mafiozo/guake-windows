@@ -1,5 +1,5 @@
-﻿{$StackFrames On}
-/// <summary>Sprawdza i przygotowuje aktualizację poza wątkiem VCL, a instalację odkłada do zakończenia procesu.</summary>
+{$StackFrames On}
+/// <summary>Sprawdza i przygotowuje aktualizację poza wątkiem VCL, a instalację wykonuje przy następnym uruchomieniu Guake.</summary>
 Unit Guake.Updates;
 
 Interface
@@ -8,7 +8,7 @@ Interface
     Winapi.Windows, System.SysUtils;
 
   Type
-    /// <summary>Zarządza jednym asynchronicznym sprawdzeniem GitHub i zweryfikowaną paczką oczekującą na zamknięcie.</summary>
+    /// <summary>Zarządza jednym asynchronicznym sprawdzeniem GitHub i zweryfikowaną paczką instalowaną przy kolejnym uruchomieniu.</summary>
     /// <remarks>Wywoływać wyłącznie w wątku VCL. Zadanie procesów kończy niedokończone pobieranie przy wyłączeniu opcji lub zamknięciu.</remarks>
     TGuakeUpdater = Class
       Private
@@ -34,16 +34,24 @@ Interface
         Function  Complete : String;
       Public
         /// <summary>Anuluje pobieranie; destruktor nigdy sam nie instaluje plików.</summary>
-        Destructor Destroy; Override;
+        Destructor     Destroy; Override;
         /// <summary>Sprawdza stan bez oczekiwania na sieć; uruchamia sprawdzanie raz na dobę od włączenia opcji.</summary>
-        /// <param name="Enabled">False anuluje także oczekującą instalację i zeruje harmonogram.</param>
+        /// <param name="Enabled">False anuluje bieżące sprawdzanie i zeruje harmonogram.</param>
         /// <returns>Nowo przygotowany numer wersji do powiadomienia użytkownika albo pusty ciąg.</returns>
         /// <exception cref="Exception">Nie udało się uruchomić pomocnika lub przygotować paczki; następna próba nastąpi po dobie.</exception>
-        Function   Tick(Enabled : Boolean) : String;
-        /// <summary>Uruchamia niezależny instalator czekający na zakończenie Guake; nie uruchamia ponownie aplikacji.</summary>
-        /// <remarks>Wywołać po zapisaniu sesji. Dla katalogu chronionego Windows wyświetla UAC; odmowa zachowuje obecną wersję.</remarks>
-        /// <exception cref="EOSError">Nie udało się uruchomić instalatora.</exception>
-        Procedure  InstallOnExit;
+        Function       Tick               (Enabled : Boolean)                                                                : String;
+        /// <summary>Wyszukuje gotową, nowszą paczkę aktualizacji w katalogu pamięci podręcznej dla docelowej instalacji.</summary>
+        /// <param name="UpdatesRoot">Katalog nadrzędny pamięci podręcznej aktualizacji.</param>
+        /// <param name="TargetDirectory">Katalog docelowej instalacji Guake.</param>
+        /// <param name="CurrentVersion">Aktualnie uruchomiona wersja aplikacji.</param>
+        /// <returns>Ścieżka wybranego katalogu aktualizacji albo pusty ciąg.</returns>
+        Class Function FindPendingStage   (Const UpdatesRoot, TargetDirectory, CurrentVersion : String)                      : String; Static;
+        /// <summary>Uruchamia instalator oczekującej aktualizacji, który po zakończeniu tego procesu podmienia pliki i uruchamia nową wersję.</summary>
+        /// <param name="TargetDirectory">Katalog docelowej instalacji Guake.</param>
+        /// <param name="CurrentVersion">Aktualnie uruchomiona wersja aplikacji.</param>
+        /// <param name="Arguments">Oryginalne argumenty wiersza poleceń przekazywane ponownie uruchamianej aplikacji.</param>
+        /// <returns>True, gdy uruchomiono instalator i bieżący proces powinien natychmiast się zakończyć.</returns>
+        Class Function TryInstallOnStartup(Const TargetDirectory, CurrentVersion : String; Const Arguments : TArray<String>) : Boolean; Static;
     End;
 
 Implementation
@@ -67,6 +75,46 @@ Implementation
     Begin
       Win32Check(GetSystemDirectory(Buffer, Length(Buffer)) > 0);
       Result := TPath.Combine(String(Buffer), 'WindowsPowerShell\v1.0\powershell.exe');
+    End;
+
+/// <summary>Parsuje czteroczłonowy numer wersji do porównania numerycznego.</summary>
+/// <param name="Value">Tekst wersji w formacie Major.Minor.Release.Build.</param>
+/// <param name="Parts">Wyjściowe cztery składowe liczbowe.</param>
+/// <returns>True dla poprawnego czteroczłonowego numeru wersji.</returns>
+
+  Function TryParseVersion(Const Value : String; Out Parts : TArray<Integer>) : Boolean;
+    Var
+      Tokens : TArray<String>;
+      i      : Integer;
+    Begin
+      Result := False;
+      Tokens := Trim(Value).Split(['.']);
+      If Length(Tokens) <> 4 Then
+        Exit;
+      SetLength(Parts, 4);
+      For i := 0 To 3 Do
+        If Not TryStrToInt(Tokens[i], Parts[i]) Or (Parts[i] < 0) Then
+          Exit;
+      Result := True;
+    End;
+
+/// <summary>Porównuje numerycznie dwie czteroczłonowe wersje.</summary>
+/// <param name="Left">Pierwszy numer wersji.</param>
+/// <param name="Right">Drugi numer wersji.</param>
+/// <returns>Wartość dodatnia, gdy Left jest nowsza niż Right.</returns>
+
+  Function CompareVersion(Const Left, Right : String) : Integer;
+    Var
+      a : TArray<Integer>;
+      b : TArray<Integer>;
+      i : Integer;
+    Begin
+      Result := 0;
+      If Not TryParseVersion(Left, a) Or Not TryParseVersion(Right, b) Then
+        Exit;
+      For i := 0 To 3 Do
+        If a[i] <> b[i] Then
+          Exit(a[i] - b[i]);
     End;
 
   Procedure TGuakeUpdater.Cancel;
@@ -194,41 +242,120 @@ Implementation
         End;
     End;
 
-  Procedure TGuakeUpdater.InstallOnExit;
-    Var
-      Info       : TShellExecuteInfo;
-      Parameters : String;
-      Exe        : String;
-      Probe      : String;
-      Stream     : TFileStream;
-      Verb       : PChar;
+    Class Function TGuakeUpdater.FindPendingStage(Const UpdatesRoot, TargetDirectory, CurrentVersion : String) : String;
+
+  Var
+    Directory        : String;
+    NormalizedTarget : String;
+    BestVersion      : String;
+    ManifestFile     : String;
+    ResultFile       : String;
+    ScriptFile       : String;
+    Manifest         : TJSONObject;
+    ResultData       : TJSONObject;
+    StageTarget      : String;
+    StageVersion     : String;
+    Parts            : TArray<Integer>;
+
+Begin
+  Result := '';
+  If (UpdatesRoot = '') Or Not TDirectory.Exists(UpdatesRoot) Or Not TryParseVersion(CurrentVersion, Parts) Then
+    Exit;
+  NormalizedTarget := ExcludeTrailingPathDelimiter(ExpandFileName(TargetDirectory));
+  BestVersion      := CurrentVersion;
+  For Directory In TDirectory.GetDirectories(UpdatesRoot) Do
     Begin
-      If (fProcess <> 0) And (WaitForSingleObject(fProcess, 0) <> WAIT_TIMEOUT) Then
-        Complete;
-      If Not fReady Then
-        Exit;
-      Exe        := PowerShellPath;
-      Parameters := '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ' +
-      QuoteProcessArgument(TPath.Combine(fStage, 'Guake-Update.ps1')) + ' -Mode Install -StageDirectory ' + QuoteProcessArgument(fStage) +
-      ' -TargetDirectory ' + QuoteProcessArgument(ExtractFileDir(ParamStr(0))) + ' -ParentId ' + UIntToStr(GetCurrentProcessId);
-      Verb  := 'open';
-      Probe := TPath.Combine(ExtractFileDir(ParamStr(0)), '.guake-write-' + ExtractFileName(fStage));
+      If TFile.Exists(TPath.Combine(Directory, 'installed.txt')) Or TFile.Exists(TPath.Combine(Directory, 'failed.txt')) Then
+        Continue;
+      ManifestFile := TPath.Combine(Directory, 'manifest.json');
+      ResultFile   := TPath.Combine(Directory, 'result.json');
+      ScriptFile   := TPath.Combine(Directory, 'Guake-Update.ps1');
+      If Not TFile.Exists(ManifestFile) Or Not TFile.Exists(ResultFile) Or Not TFile.Exists(ScriptFile) Then
+        Continue;
       Try
-        Stream := TFileStream.Create(Probe, fmCreate);
-        Stream.Free;
-        TFile.Delete(Probe);
+        ResultData := TJSONObject.ParseJSONValue(TFile.ReadAllText(ResultFile, TEncoding.UTF8)) As TJSONObject;
+        Try
+          If (ResultData = Nil) Or (ResultData.GetValue('Status') = Nil) Or (ResultData.GetValue('Status').Value <> 'ready') Then
+            Continue;
+        Finally
+          ResultData.Free;
+        End;
+        Manifest := TJSONObject.ParseJSONValue(TFile.ReadAllText(ManifestFile, TEncoding.UTF8)) As TJSONObject;
+        Try
+          If (Manifest = Nil) Or (Manifest.GetValue('Target') = Nil) Or (Manifest.GetValue('Version') = Nil) Then
+            Continue;
+          StageTarget  := ExcludeTrailingPathDelimiter(ExpandFileName(Manifest.GetValue('Target').Value));
+          StageVersion := Manifest.GetValue('Version').Value;
+          If Not SameText(StageTarget, NormalizedTarget) Then
+            Continue;
+          If Not TryParseVersion(StageVersion, Parts) Then
+            Continue;
+          If CompareVersion(StageVersion, BestVersion) > 0 Then
+            Begin
+              BestVersion := StageVersion;
+              Result      := Directory;
+            End;
+        Finally
+          Manifest.Free;
+        End;
       Except
-        Verb := 'runas';
+        Continue;
       End;
-      FillChar(Info, SizeOf(Info), 0);
-      Info.cbSize       := SizeOf(Info);
-      Info.fMask        := SEE_MASK_NOASYNC Or SEE_MASK_FLAG_NO_UI;
-      Info.lpVerb       := Verb;
-      Info.lpFile       := PChar(Exe);
-      Info.lpParameters := PChar(Parameters);
-      Info.nShow        := SW_HIDE;
-      Win32Check(ShellExecuteEx(@Info));
-      fReady := False;
     End;
+End;
+
+    Class Function TGuakeUpdater.TryInstallOnStartup(Const TargetDirectory, CurrentVersion : String; Const Arguments : TArray<String>) : Boolean;
+
+  Var
+    Stage        : String;
+    Info         : TShellExecuteInfo;
+    Parameters   : String;
+    Exe          : String;
+    Probe        : String;
+    Stream       : TFileStream;
+    Verb         : PChar;
+    RelaunchData : TJSONObject;
+    ArgsArray    : TJSONArray;
+    Arg          : String;
+
+Begin
+  Result := False;
+  Stage  := FindPendingStage(TPath.Combine(GetEnvironmentVariable('LOCALAPPDATA'), 'Guake\Updates'), TargetDirectory, CurrentVersion);
+  If Stage = '' Then
+    Exit;
+  RelaunchData := TJSONObject.Create;
+  Try
+    RelaunchData.AddPair('Executable', ParamStr(0));
+    ArgsArray := TJSONArray.Create;
+    For Arg In Arguments Do
+      ArgsArray.Add(Arg);
+    RelaunchData.AddPair('Arguments', ArgsArray);
+    TFile.WriteAllText(TPath.Combine(Stage, 'relaunch.json'), RelaunchData.ToJSON, TEncoding.UTF8);
+  Finally
+    RelaunchData.Free;
+  End;
+  Exe        := PowerShellPath;
+  Parameters := '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ' +
+  QuoteProcessArgument(TPath.Combine(Stage, 'Guake-Update.ps1')) + ' -Mode Install -StageDirectory ' + QuoteProcessArgument(Stage) +
+  ' -TargetDirectory ' + QuoteProcessArgument(TargetDirectory) + ' -ParentId ' + UIntToStr(GetCurrentProcessId) +
+  ' -RelaunchExecutable ' + QuoteProcessArgument(ParamStr(0));
+  Verb  := 'open';
+  Probe := TPath.Combine(TargetDirectory, '.guake-write-' + ExtractFileName(Stage));
+  Try
+    Stream := TFileStream.Create(Probe, fmCreate);
+    Stream.Free;
+    TFile.Delete(Probe);
+  Except
+    Verb := 'runas';
+  End;
+  FillChar(Info, SizeOf(Info), 0);
+  Info.cbSize       := SizeOf(Info);
+  Info.fMask        := SEE_MASK_NOASYNC Or SEE_MASK_FLAG_NO_UI;
+  Info.lpVerb       := Verb;
+  Info.lpFile       := PChar(Exe);
+  Info.lpParameters := PChar(Parameters);
+  Info.nShow        := SW_HIDE;
+  Result            := ShellExecuteEx(@Info);
+End;
 
 End.

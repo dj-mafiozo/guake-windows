@@ -4,10 +4,11 @@ param(
     [string]$StageDirectory,
     [string]$TargetDirectory,
     [string]$CurrentVersion,
-    [int]$ParentId
+    [int]$ParentId,
+    [string]$RelaunchExecutable
 )
 
-# Sprawdzanie działa w osobnym zadaniu procesów; instalator uruchamiany jest dopiero podczas zamykania GUI.
+# Sprawdzanie działa w osobnym zadaniu procesów; instalator uruchamiany jest przy kolejnym starcie GUI i uruchamia nową wersję.
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Utility\Microsoft.PowerShell.Utility.psd1') -ErrorAction Stop
 
@@ -174,7 +175,32 @@ try {
         if ($ParentId -le 0) { throw 'Brak PID zamykanego Guake.' }
         $parent = Get-Process -Id $ParentId -ErrorAction SilentlyContinue
         if ($null -ne $parent) { if (!$parent.WaitForExit(300000)) { throw 'Guake nie zakończyło działania.' } }
-        Install-GuakeUpdate $stage $TargetDirectory
+        try {
+            Install-GuakeUpdate $stage $TargetDirectory
+        } catch {
+            'failed' | Set-Content -LiteralPath (Join-Path $stage 'failed.txt') -Encoding UTF8
+            throw
+        } finally {
+            if ($RelaunchExecutable) {
+                $expectedExe = [IO.Path]::GetFullPath((Join-Path $TargetDirectory 'guake.exe'))
+                $requestedExe = [IO.Path]::GetFullPath($RelaunchExecutable)
+                if (($requestedExe -ieq $expectedExe) -and (Test-Path -LiteralPath $requestedExe)) {
+                    $relaunchArgs = @()
+                    $relaunchFile = Join-Path $stage 'relaunch.json'
+                    if (Test-Path -LiteralPath $relaunchFile) {
+                        try {
+                            $relaunchData = Get-Content -LiteralPath $relaunchFile -Raw -Encoding UTF8 | ConvertFrom-Json
+                            if ($null -ne $relaunchData.Arguments) { $relaunchArgs = @($relaunchData.Arguments) }
+                        } catch { }
+                    }
+                    if ($relaunchArgs.Count -gt 0) {
+                        Start-Process -FilePath $requestedExe -ArgumentList $relaunchArgs -WorkingDirectory $TargetDirectory
+                    } else {
+                        Start-Process -FilePath $requestedExe -WorkingDirectory $TargetDirectory
+                    }
+                }
+            }
+        }
     }
 } catch {
     if ($validStage -and (Test-Path -LiteralPath $stage)) {

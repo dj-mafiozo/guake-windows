@@ -1,4 +1,4 @@
-﻿{$StackFrames On}
+{$StackFrames On}
 
 /// <summary>Udostępnia preferencje DFM z walidacją, tłumaczeniami i transakcyjnym zapisem.</summary>
 Unit frmPreferencesU;
@@ -20,7 +20,7 @@ Interface
     TfrmPreferences = Class(TForm)
       /// <summary>Pole wyboru dla opcji: włączenie animacji wysuwania i chowania.</summary>
         ctlDropDownAnimation         : TCheckBox;
-        /// <summary>Opcja pobierania aktualizacji GitHub i instalowania po zakończeniu Guake.</summary>
+        /// <summary>Opcja pobierania aktualizacji GitHub i instalowania przy uruchamianiu Guake.</summary>
         ctlAutoUpdate                : TCheckBox;
         /// <summary>Pole liczbowe dla opcji: czas pełnej animacji okna w milisekundach.</summary>
         ctlDropDownAnimationDuration : TSpinEdit;
@@ -609,7 +609,7 @@ Implementation
       varIndex : Integer;
     Begin
       ctlDropDownAnimation.Caption            := Translate('Drop-down animation');
-      ctlAutoUpdate.Caption                   := Translate('Automatically update Guake after exit');
+      ctlAutoUpdate.Caption                   := Translate('Automatically update Guake on startup');
       lblDropDownAnimationDuration.Caption    := Translate('Animation duration (ms)');
       ctlAlignLeft.Caption                    := Translate('Left');
       ctlAlignCenter.Caption                  := Translate('Center');

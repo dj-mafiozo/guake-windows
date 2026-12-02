@@ -1,4 +1,4 @@
-﻿{$StackFrames On}
+{$StackFrames On}
 /// <summary>Uruchamia i zamyka natywny port Guake oraz odseparowany pomocnik pojedynczej sesji UAC.</summary>
 Program Guake;
 {$R *.res}
@@ -101,6 +101,14 @@ Procedure RunGuake;
         Localizer := TGuakeLocalization.Create;
         Log       := TGuakeLog.Create(ChangeFileExt(Settings.FileName, '.log'));
         Try
+          If Settings.General.AutoUpdate Then
+            Try
+              If TGuakeUpdater.TryInstallOnStartup(ExtractFileDir(ParamStr(0)), ExeVersionInfo.FileVersion, Arguments) Then
+                Exit;
+            Except
+              On E : Exception Do
+                Log.TryLogException(E, 'Install update on startup');
+            End;
           Catalog := TPath.Combine(ExtractFilePath(ParamStr(0)), 'locale\catalogs\pl.json');
           If FileExists(Catalog) Then
             Localizer.Load(Catalog);

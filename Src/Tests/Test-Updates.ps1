@@ -89,16 +89,17 @@ try {
             New-Item -ItemType Directory -Force $cache|Out-Null
             New-TestPayload $cache $target
             [IO.File]::WriteAllText((Join-Path $target 'guake.exe'),'old')
-            $parent=Start-Process powershell.exe -ArgumentList '-NoProfile -Command Start-Sleep -Seconds 3' -PassThru -WindowStyle Hidden
+            $parent=Start-Process powershell.exe -ArgumentList '-NoProfile -Command Start-Sleep -Seconds 2' -PassThru -WindowStyle Hidden
             $script=Join-Path $PSScriptRoot '..\Tools\Guake-Update.ps1'
             $arguments='-NoProfile -ExecutionPolicy Bypass -File "'+$script+'" -Mode Install -StageDirectory "'+$cache+'" -TargetDirectory "'+$target+'" -ParentId '+$parent.Id
             $installer=Start-Process powershell.exe -ArgumentList $arguments -PassThru -WindowStyle Hidden
-            Start-Sleep -Milliseconds 800
+            Start-Sleep -Milliseconds 500
             Assert-Update ((Get-Content (Join-Path $target 'guake.exe')) -eq 'old') 'Instalacja ruszyła przed zakończeniem procesu.'
             Assert-Update ($installer.WaitForExit(15000)) 'Instalator nie zakończył pracy.'
             $installer.Refresh()
             Assert-Update ($installer.ExitCode -eq 0) ('Instalator zakończył się błędem: '+(Get-Content (Join-Path $cache 'update.log') -Raw -ErrorAction SilentlyContinue))
             Assert-Update ((Get-Content (Join-Path $target 'guake.exe')) -eq 'new guake.exe') 'Nie zainstalowano po zakończeniu procesu.'
+            Assert-Update (Test-Path -LiteralPath (Join-Path $cache 'installed.txt')) 'Brak znacznika installed.txt.'
         }
     }
     Write-Output "UPDATE_TEST_OK:$Scenario"
