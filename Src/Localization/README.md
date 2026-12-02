@@ -15,3 +15,5 @@ Uzupełnienia polskie obejmują również brakujące etykiety i podpowiedzi sche
 Menu kart administratora używa wpisu `New tab as administrator` z polskiego uzupełnienia PO. Obie kopie submenu korzystają z tego samego tłumaczenia; nazwy czterech powłok pozostają niezmienione.
 
 Instrukcja edycji skrótów tłumaczy każde zdanie osobno; podział wiersza pozostaje układem formularza, dzięki czemu wpisy z oryginalnego PO są odnajdywane także w VCL. Nazwy siedmiu grup skrótów pochodzą z `prefs.py`.
+
+Polskie uzupełnienie PO obejmuje także opcję automatycznej aktualizacji, jej opis i powiadomienie o instalacji po zamknięciu Guake.

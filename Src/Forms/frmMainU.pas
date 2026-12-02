@@ -7,7 +7,7 @@ Interface
   Uses
     System.SysUtils, System.Classes, System.Generics.Collections, Winapi.Windows, Winapi.Messages,
     Vcl.Graphics, Vcl.Forms, Vcl.Controls, Vcl.ExtCtrls, Vcl.ComCtrls, Vcl.Menus, Vcl.StdCtrls, Vcl.Buttons,
-    Guake.QuickOpen, Guake.IPC, Guake.Settings, Guake.Localization, Guake.Logging, Guake.Sessions, fraTerminalU, frmSearchU;
+    Guake.QuickOpen, Guake.IPC, Guake.Settings, Guake.Localization, Guake.Logging, Guake.Sessions, Guake.Updates, fraTerminalU, frmSearchU;
 
   Type
     /// <summary>Polecenia okna związane z kartami, podziałami, schowkiem i wyszukiwaniem.</summary>
@@ -468,6 +468,8 @@ Interface
         fLastSavedState      : String;
         /// <summary>Chroni widoczny terminal przed ukryciem podczas systemowego UAC i łączenia pośrednika.</summary>
         fRequestingElevation : Boolean;
+        /// <summary>Własny nadzorca pobierania aktualizacji i odroczonej instalacji.</summary>
+        fUpdater             : TGuakeUpdater;
         /// <summary>Geometria okna sprzed wejścia w pełny ekran.</summary>
         fSavedBounds         : TRect;
         /// <summary>Przywraca fokus aktywnemu panelowi widocznego terminala.</summary>
@@ -1955,6 +1957,18 @@ Implementation
       If animationTimer <> Nil Then
         animationTimer.Enabled := False;
       StopTerminal;
+      If fUpdater <> Nil Then
+        Begin
+          Try
+            If (fSettings <> Nil) And fSettings.General.AutoUpdate Then
+              fUpdater.InstallOnExit;
+          Except
+            On E : Exception Do
+              If fLog <> Nil Then
+                fLog.TryLogException(E, 'Install update after exit');
+          End;
+          FreeAndNil(fUpdater);
+        End;
       FreeAndNil(fChromeSurface);
       FreeAndNil(fWindowSurface);
       FreeAndNil(fTerminalSurface);
@@ -2311,6 +2325,16 @@ Implementation
         Exit;
       fPolling := True;
       Try
+        If fUpdater = Nil Then
+          fUpdater := TGuakeUpdater.Create;
+        Try
+          If fUpdater.Tick(fSettings.General.AutoUpdate) <> '' Then
+            ShowNotification('An update is ready and will be installed after Guake exits.');
+        Except
+          On E : Exception Do
+            If fLog <> Nil Then
+              fLog.TryLogException(E, 'Check for updates');
+        End;
         If fInstance <> Nil Then
           For i := 1 To 16 Do
             Begin

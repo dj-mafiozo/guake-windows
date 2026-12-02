@@ -51,10 +51,10 @@
     <VerInfo_IncludeVerInfo>true</VerInfo_IncludeVerInfo>
     <VerInfo_MajorVer>1</VerInfo_MajorVer>
     <VerInfo_MinorVer>0</VerInfo_MinorVer>
-    <VerInfo_Release>67</VerInfo_Release>
-    <VerInfo_Build>100</VerInfo_Build>
+    <VerInfo_Release>68</VerInfo_Release>
+    <VerInfo_Build>101</VerInfo_Build>
     <VerInfo_Locale>1045</VerInfo_Locale>
-    <VerInfo_Keys>CompanyName=Mateusz Nabialczyk;FileDescription=Testy Guake dla Windows;FileVersion=1.0.67.100;InternalName=GuakeTests;OriginalFilename=GuakeTests.exe;ProductName=Guake dla Windows;ProductVersion=1.0.67.100</VerInfo_Keys>
+    <VerInfo_Keys>CompanyName=Mateusz Nabialczyk;FileDescription=Testy Guake dla Windows;FileVersion=1.0.68.101;InternalName=GuakeTests;OriginalFilename=GuakeTests.exe;ProductName=Guake dla Windows;ProductVersion=1.0.68.101</VerInfo_Keys>
     <DCC_GenerateStackFrames>true</DCC_GenerateStackFrames>
     <DCC_MapFile>3</DCC_MapFile>
     <PostBuildEvent>powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(MSBuildProjectDirectory)\..\Tools\Complete-Build.ps1" -ProjectFile "$(MSBuildProjectDirectory)\GuakeTests.dproj" -OutputDirectory "$(DCC_ExeOutput)\."</PostBuildEvent>
@@ -86,6 +86,8 @@
     <DelphiCompile Include="$(MainSource)">
       <MainSource>MainSource</MainSource>
     </DelphiCompile>
+    <DCCReference Include="Guake.Updates.Tests.pas" />
+    <DCCReference Include="..\Integration\Guake.Updates.pas" />
     <DCCReference Include="Guake.IPC.Tests.pas" />
     <DCCReference Include="..\Integration\Guake.CommandLine.pas" />
     <DCCReference Include="..\Integration\Guake.IPC.pas" />

@@ -104,6 +104,16 @@
         HorzScrollBar.Visible = False
         VertScrollBar.Tracking = True
         TabOrder = 0
+        object ctlAutoUpdate: TCheckBox
+          Left = 32
+          Top = 1230
+          Width = 820
+          Height = 36
+          Tag = 137
+          Caption = 'Automatycznie aktualizuj Guake po zamknięciu programu'
+          WordWrap = True
+          OnClick = SettingChanged
+        end
         object ctlDropDownAnimation: TCheckBox
           Left = 32
           Top = 1150

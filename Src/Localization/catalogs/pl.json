@@ -2460,6 +2460,14 @@
     },
     {
       "context": "",
+      "singular": "An update is ready and will be installed after Guake exits.",
+      "plural": "",
+      "translations": [
+        "Aktualizacja jest gotowa i zostanie zainstalowana po zamknięciu Guake."
+      ]
+    },
+    {
+      "context": "",
       "singular": "Animate showing and hiding the terminal window.",
       "plural": "",
       "translations": [
@@ -2520,6 +2528,14 @@
       "plural": "",
       "translations": [
         "Automatycznie zapisuj sesję po zmianie kart"
+      ]
+    },
+    {
+      "context": "",
+      "singular": "Automatically update Guake after exit",
+      "plural": "",
+      "translations": [
+        "Automatycznie aktualizuj Guake po zamknięciu programu"
       ]
     },
     {
@@ -2616,6 +2632,14 @@
       "plural": "",
       "translations": [
         "Znaki traktowane jako część słowa"
+      ]
+    },
+    {
+      "context": "",
+      "singular": "Check GitHub releases in the background and install verified updates after Guake exits.",
+      "plural": "",
+      "translations": [
+        "Sprawdzaj wydania GitHub w tle i instaluj zweryfikowane aktualizacje po zamknięciu Guake."
       ]
     },
     {

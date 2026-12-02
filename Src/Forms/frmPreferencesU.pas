@@ -20,6 +20,8 @@ Interface
     TfrmPreferences = Class(TForm)
       /// <summary>Pole wyboru dla opcji: włączenie animacji wysuwania i chowania.</summary>
         ctlDropDownAnimation         : TCheckBox;
+        /// <summary>Opcja pobierania aktualizacji GitHub i instalowania po zakończeniu Guake.</summary>
+        ctlAutoUpdate                : TCheckBox;
         /// <summary>Pole liczbowe dla opcji: czas pełnej animacji okna w milisekundach.</summary>
         ctlDropDownAnimationDuration : TSpinEdit;
         /// <summary>Etykieta dla opcji: czas pełnej animacji okna w milisekundach.</summary>
@@ -607,6 +609,7 @@ Implementation
       varIndex : Integer;
     Begin
       ctlDropDownAnimation.Caption            := Translate('Drop-down animation');
+      ctlAutoUpdate.Caption                   := Translate('Automatically update Guake after exit');
       lblDropDownAnimationDuration.Caption    := Translate('Animation duration (ms)');
       ctlAlignLeft.Caption                    := Translate('Left');
       ctlAlignCenter.Caption                  := Translate('Center');

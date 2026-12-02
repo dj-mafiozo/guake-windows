@@ -59,3 +59,5 @@ Przy aktywnym refocus główny skrót aktywuje widoczne, nieaktywne okno; kolejn
 ## Kursor bez fokusu — 1.0.36.69
 
 Panel bez fokusu pozostawia stały obrys kursora blokowego; kreska i podkreślenie także nie migają. Powrót fokusu przywraca wypełnienie i wybrany tryb migania. Aktualny obrys GDI mieści się wewnątrz komórki; zewnętrzny obrys, wystające glify i kierunkowość jak w VTE wymagają dalszych porównań.
+
+Rozszerzenie Windows 1.0.68.101 dodaje na stronie „Ogólne”, poniżej opcji animacji, checkbox „Automatycznie aktualizuj Guake po zamknięciu programu”. Jest statyczną kontrolką DFM z przewijaniem istniejącej strony; nie ma odpowiednika na zrzutach Manjaro. Gotowa paczka zgłaszana jest przez istniejący mechanizm powiadomień. Instalacja nie otwiera dodatkowego okna terminala; ewentualne UAC jest systemowe.

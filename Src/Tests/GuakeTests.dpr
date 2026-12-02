@@ -9,6 +9,8 @@ Program GuakeTests;
 Uses
   StackTrace               In '..\Vendor\stacktrace\source\StackTrace.pas',
   Guake.IPC.Tests          In 'Guake.IPC.Tests.pas',
+  Guake.Updates.Tests      In 'Guake.Updates.Tests.pas',
+  Guake.Updates            In '..\Integration\Guake.Updates.pas',
   Guake.Elevation.Tests    In 'Guake.Elevation.Tests.pas',
   Guake.CommandLine        In '..\Integration\Guake.CommandLine.pas',
   Guake.IPC                In '..\Integration\Guake.IPC.pas',

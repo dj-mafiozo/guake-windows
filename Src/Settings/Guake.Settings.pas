@@ -155,7 +155,8 @@ Interface
         gskKeybindingsLocalNewTabCmd,
         gskKeybindingsLocalNewTabPowerShell,
         gskGeneralDropDownAnimation,
-        gskGeneralDropDownAnimationDuration
+        gskGeneralDropDownAnimationDuration,
+        gskGeneralAutoUpdate
       );
 {FLD-}
 
@@ -189,6 +190,8 @@ Interface
       DropDownAnimation            : Boolean;
       /// <summary>Czas pełnej animacji okna w milisekundach.</summary>
       DropDownAnimationDuration    : Integer;
+      /// <summary>Sprawdzanie GitHub w tle i instalacja zweryfikowanej paczki po zamknięciu aplikacji.</summary>
+      AutoUpdate                   : Boolean;
       /// <summary>Wersja schematu przeniesionych preferencji.</summary>
       SchemaVersion                : String;
       /// <summary>Żądanie diagnostycznego trybu uruchomienia.</summary>
@@ -790,7 +793,8 @@ Implementation
         (Section: 'keybindings.local';  Key: 'new-tab-cmd';                     DefaultValue: 'disabled';                                                                                                                                                                                                                                                        Summary: 'New CMD tab';                                                Description: 'Open a new tab with the Cmd shell.';                                                                                                                                                                                                                                                                                                                                  Kind: skString;  HasRange: False; Minimum: 0; Maximum: 0),
         (Section: 'keybindings.local';  Key: 'new-tab-powershell';              DefaultValue: 'disabled';                                                                                                                                                                                                                                                        Summary: 'New PowerShell tab';                                         Description: 'Open a new tab with the PowerShell shell.';                                                                                                                                                                                                                                                                                                                           Kind: skString;  HasRange: False; Minimum: 0; Maximum: 0),
         (Section: 'general';            Key: 'drop-down-animation';             DefaultValue: 'true';                                                                                                                                                                                                                                                            Summary: 'Drop-down animation';                                        Description: 'Animate showing and hiding the terminal window.';                                                                                                                                                                                                                                                                                                                     Kind: skBoolean; HasRange: False; Minimum: 0; Maximum: 0),
-        (Section: 'general';            Key: 'drop-down-animation-duration';    DefaultValue: '180';                                                                                                                                                                                                                                                             Summary: 'Animation duration (ms)';                                    Description: 'Duration of the drop-down animation in milliseconds.';                                                                                                                                                                                                                                                                                                                Kind: skInteger; HasRange: True;  Minimum: 0; Maximum: 2000)
+        (Section: 'general';            Key: 'drop-down-animation-duration';    DefaultValue: '180';                                                                                                                                                                                                                                                             Summary: 'Animation duration (ms)';                                    Description: 'Duration of the drop-down animation in milliseconds.';                                                                                                                                                                                                                                                                                                                Kind: skInteger; HasRange: True;  Minimum: 0; Maximum: 2000),
+        (Section: 'general';            Key: 'auto-update';                     DefaultValue: 'false';                                                                                                                                                                                                                                                           Summary: 'Automatically update Guake after exit';                      Description: 'Check GitHub releases in the background and install verified updates after Guake exits.';                                                                                                                                                                                                                                                                             Kind: skBoolean; HasRange: False; Minimum: 0; Maximum: 0)
       );
 {FLD-}
 
@@ -1110,6 +1114,7 @@ End;
         gskKeybindingsLocalMoveTerminalSplitRight      : Result := Keybindings.Local.MoveTerminalSplitRight;
         gskGeneralDropDownAnimation                    : Result := LowerCase(BoolToStr(General.DropDownAnimation, True));
         gskGeneralDropDownAnimationDuration            : Result := IntToStr(General.DropDownAnimationDuration);
+        gskGeneralAutoUpdate                           : Result := LowerCase(BoolToStr(General.AutoUpdate, True));
         gskHooksShow                                   : Result := Hooks.Show;
       Else Result := '';
       End;
@@ -1253,6 +1258,7 @@ End;
         gskKeybindingsLocalMoveTerminalSplitRight      : Keybindings.Local.MoveTerminalSplitRight := Value;
         gskGeneralDropDownAnimation                    : General.DropDownAnimation := StrToBool(Value);
         gskGeneralDropDownAnimationDuration            : General.DropDownAnimationDuration := StrToInt(Value);
+        gskGeneralAutoUpdate                           : General.AutoUpdate := StrToBool(Value);
         gskHooksShow                                   : Hooks.Show := Value;
       End;
     End;

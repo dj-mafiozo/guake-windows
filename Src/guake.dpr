@@ -18,6 +18,7 @@ Uses
   Guake.QuickOpen          In 'Terminal\Guake.QuickOpen.pas',
   Guake.Resources          In 'Resources\Guake.Resources.pas',
   Guake.ConPTY             In 'Terminal\Guake.ConPTY.pas',
+  Guake.Updates            In 'Integration\Guake.Updates.pas',
   Guake.Elevation          In 'Integration\Guake.Elevation.pas',
   Guake.VT                 In 'Terminal\Guake.VT.pas',
   Guake.Sessions           In 'Terminal\Guake.Sessions.pas',
