@@ -290,6 +290,28 @@
         OnClick = ShellTabClick
       end
     end
+    object miNewAdminShellTab: TMenuItem
+      Caption = 'Nowa karta jako administrator'
+      object miAdminZsh: TMenuItem
+        Caption = 'Zsh'
+        OnClick = AdminShellTabClick
+      end
+      object miAdminBash: TMenuItem
+        Tag = 1
+        Caption = 'Bash'
+        OnClick = AdminShellTabClick
+      end
+      object miAdminCmd: TMenuItem
+        Tag = 2
+        Caption = 'CMD'
+        OnClick = AdminShellTabClick
+      end
+      object miAdminPowerShell: TMenuItem
+        Tag = 3
+        Caption = 'PowerShell'
+        OnClick = AdminShellTabClick
+      end
+    end
     object miRenameTab: TMenuItem
       Tag = 3
       Caption = 'Zmień nazwę'
@@ -326,6 +348,28 @@
       Tag = 3
       Caption = 'PowerShell'
       OnClick = ShellTabClick
+    end
+    object miPopupAdminShell: TMenuItem
+      Caption = 'Nowa karta jako administrator'
+      object miPopupAdminZsh: TMenuItem
+        Caption = 'Zsh'
+        OnClick = AdminShellTabClick
+      end
+      object miPopupAdminBash: TMenuItem
+        Tag = 1
+        Caption = 'Bash'
+        OnClick = AdminShellTabClick
+      end
+      object miPopupAdminCmd: TMenuItem
+        Tag = 2
+        Caption = 'CMD'
+        OnClick = AdminShellTabClick
+      end
+      object miPopupAdminPowerShell: TMenuItem
+        Tag = 3
+        Caption = 'PowerShell'
+        OnClick = AdminShellTabClick
+      end
     end
   end
   object tabListMenu: TPopupMenu

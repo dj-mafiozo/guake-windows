@@ -78,6 +78,13 @@ Interface
         /// <summary>Odczytuje opis błędu pod ochroną blokady.</summary>
         /// <returns>Pierwszy zapamiętany błąd albo pusty ciąg.</returns>
         Function  GetError : String;
+      Protected
+        /// <summary>Przejmuje uchwyty strumieni pośrednika i uruchamia standardowe kolejki I/O.</summary>
+        /// <param name="Input">Własny uchwyt zapisu wejścia pośrednika.</param>
+        /// <param name="Output">Własny uchwyt odczytu wyjścia pośrednika.</param>
+        /// <param name="Process">Własny uchwyt procesu pośrednika z prawem oczekiwania.</param>
+        /// <param name="ProcessId">Identyfikator właściwej powłoki ConPTY.</param>
+        Constructor CreateTransport(Input, Output, Process : THandle; ProcessId : Cardinal);
       Public
         /// <summary>Tworzy pseudokonsolę, uruchamia powłokę w zadaniu procesów i rozpoczyna pompy I/O.</summary>
         /// <param name="Executable">Ścieżka programu wykonywalnego uruchamianej powłoki lub aplikacji.</param>
@@ -117,9 +124,9 @@ Interface
         /// <param name="Rows">Liczba widocznych wierszy terminala, dodatnia.</param>
         /// <exception cref="EArgumentOutOfRangeException">Liczba kolumn lub wierszy nie mieści się w zakresie 1–32767.</exception>
         /// <exception cref="EOSError">ResizePseudoConsole zgłasza błąd zmiany rozmiaru.</exception>
-        Procedure      Resize          (Columns, Rows : Integer);
+        Procedure      Resize          (Columns, Rows : Integer); Virtual;
         /// <summary>Kończy zadanie procesów, opróżnia wyjście i zwalnia uchwyty; dopuszcza ponowne wywołanie.</summary>
-        Procedure      Stop;
+        Procedure      Stop; Virtual;
         /// <summary>Po zakończeniu procesu zamyka pseudokonsolę i czeka na opróżnienie wyjścia.</summary>
         /// <exception cref="EInvalidOpException">Proces powłoki nadal działa.</exception>
         Procedure      CompleteOutput;
@@ -132,7 +139,7 @@ Interface
         /// <summary>Odczytuje katalog powłoki Win64 lub potomka wrappera.</summary>
         /// <param name="FindZshChild">True szuka procesu zsh.exe w zadaniu wrappera zamiast ograniczać się do procesu głównego.</param>
         /// <returns>Ścieżka albo pusty ciąg przy nieudanym odczycie.</returns>
-        Function       CurrentDirectory(FindZshChild : Boolean = False) : String;
+        Function       CurrentDirectory(FindZshChild : Boolean = False) : String; Virtual;
         /// <summary>Identyfikator głównego procesu powłoki Windows.</summary>
         /// <value>Identyfikator głównego procesu uruchomionego w pseudokonsoli.</value>
         Property ProcessId : Cardinal Read fProcessId;
@@ -466,6 +473,23 @@ End;
         CloseOwned(OutputWrite);
         CloseOwned(Process.hThread);
       End;
+    End;
+
+  Constructor TConPtySession.CreateTransport(Input, Output, Process : THandle; ProcessId : Cardinal);
+    Begin
+      Inherited Create;
+      fInput     := Input;
+      fOutput    := Output;
+      fProcess   := Process;
+      fProcessId := ProcessId;
+      fLock      := TCriticalSection.Create;
+      fWake      := TEvent.Create(Nil, False, False, '');
+      fReceived  := TMemoryStream.Create;
+      fPending   := TMemoryStream.Create;
+      fReader    := TConPtyPump.Create(Self, True);
+      fWriter    := TConPtyPump.Create(Self, False);
+      fReader.Start;
+      fWriter.Start;
     End;
 
   Destructor TConPtySession.Destroy;

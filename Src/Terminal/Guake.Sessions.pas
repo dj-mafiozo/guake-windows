@@ -39,6 +39,8 @@ Interface
         fProfile          : TShellProfile;
         /// <summary>Własna sesja procesowa ConPTY tego panelu.</summary>
         fPty              : TConPtySession;
+        /// <summary>Określa, czy proces tej sesji został uruchomiony przez pośrednika UAC.</summary>
+        fElevated         : Boolean;
         /// <summary>Model VT należący do sesji.</summary>
         fBuffer           : TTerminalBuffer;
         /// <summary>Zapamiętany kod zakończenia procesu powłoki.</summary>
@@ -77,7 +79,8 @@ Interface
         /// <param name="Profile">Profil powłoki kopiowany do sesji wraz z programem i argumentami.</param>
         /// <param name="Directory">Katalog roboczy operacji; pusty ciąg uruchamia domyślny wybór lokalizacji.</param>
         /// <param name="Settings">Pożyczone ustawienia używane przez obiekt; muszą żyć co najmniej tak długo jak jego powiązanie.</param>
-        Constructor Create  (Const Profile : TShellProfile; Const Directory : String; Settings : TGuakeSettings);
+        /// <param name="Elevated">True żąda administratora wyłącznie dla tej sesji przez UAC.</param>
+        Constructor Create  (Const Profile : TShellProfile; Const Directory : String; Settings : TGuakeSettings; Elevated : Boolean = False);
         /// <summary>Zamyka proces ConPTY i zwalnia własny model terminala.</summary>
         Destructor  Destroy; Override;
         /// <summary>Odbiera dane sesji i przetwarza odpowiedzi oraz stan modelu.</summary>
@@ -92,7 +95,10 @@ Interface
         Procedure   SendText(Const Value : String);
         /// <summary>Stały identyfikator sesji lub karty używany przy odtwarzaniu.</summary>
         /// <value>Stały identyfikator sesji używany także w zapisie i przywracaniu układu.</value>
-        Property Id : String Read fId;
+        Property Id       : String Read fId;
+        /// <summary>Wskazuje podniesione uprawnienia procesu tej sesji.</summary>
+        /// <value>True dla karty administratora; nie zmienia uprawnień innych sesji.</value>
+        Property Elevated : Boolean Read fElevated;
         /// <summary>Odświeża katalog powłoki przed serializacją lub dziedziczeniem.</summary>
         /// <returns>Bieżąca albo ostatnia poprawna lokalizacja.</returns>
         Function GetDirectory : String;
@@ -227,7 +233,7 @@ Interface
         Destructor  Destroy; Override;
         /// <summary>Rozpoznaje domyślną powłokę i argumenty logowania.</summary>
         /// <returns>Profil gotowy do uruchomienia.</returns>
-        Function    DefaultProfile                                                           : TShellProfile;
+        Function    DefaultProfile                                                                                       : TShellProfile;
         /// <summary>Zmienia kanał koloru w wybranym zakresie kart lub paneli.</summary>
         /// <param name="Foreground">True wybiera kanał tekstu; False kanał tła.</param>
         /// <param name="Color">Kolor RGB kanału domyślnego; -1 usuwa nadpisanie sesji.</param>
@@ -242,7 +248,8 @@ Interface
         /// <param name="Shell">Powłoka używana do cytowania albo jej nazwa; pusty tekst wybiera profil domyślny.</param>
         /// <returns>Nowa karta należąca do kontrolera.</returns>
         /// <remarks>Błędy tworzenia procesów ConPTY są przekazywane wywołującemu; dotychczasowe karty pozostają własnością kontrolera.</remarks>
-        Function    NewTab        (Const Directory : String = ''; Const Shell : String = '') : TTerminalTab;
+        /// <param name="Elevated">True żąda UAC przed dodaniem nowej karty; anulowanie zachowuje bieżący układ.</param>
+        Function    NewTab        (Const Directory : String = ''; Const Shell : String = ''; Elevated : Boolean = False) : TTerminalTab;
         /// <summary>Aktywuje kartę wskazaną indeksem.</summary>
         /// <param name="Index">Indeks elementu liczony od zera; musi wskazywać istniejącą pozycję kolekcji.</param>
         /// <exception cref="EArgumentOutOfRangeException">Indeks nie wskazuje istniejącej karty.</exception>
@@ -270,23 +277,23 @@ Interface
         /// <param name="DX">Składowa kierunku poziomego: ujemna w lewo, dodatnia w prawo, zero bez ruchu poziomego.</param>
         /// <param name="DY">Składowa kierunku pionowego: ujemna w górę, dodatnia w dół, zero bez ruchu pionowego.</param>
         /// <returns>True po znalezieniu i aktywowaniu panelu.</returns>
-        Function    FocusDirection(DX, DY : Integer)                                         : Boolean;
+        Function    FocusDirection(DX, DY : Integer)                                                                     : Boolean;
         /// <summary>Przesuwa granicę podziału względem aktywnego panelu.</summary>
         /// <param name="DX">Składowa kierunku poziomego: ujemna w lewo, dodatnia w prawo, zero bez ruchu poziomego.</param>
         /// <param name="DY">Składowa kierunku pionowego: ujemna w górę, dodatnia w dół, zero bez ruchu pionowego.</param>
         /// <returns>True po zmianie odpowiedniego podziału.</returns>
-        Function    MoveSplit     (DX, DY : Integer)                                         : Boolean;
+        Function    MoveSplit     (DX, DY : Integer)                                                                     : Boolean;
         /// <summary>Zbiera terminale wszystkich kart w kolejności prezentacji.</summary>
         /// <returns>Tablica pożyczonych referencji do sesji.</returns>
-        Function    Sessions                                                                 : TArray<TTerminalSession>;
+        Function    Sessions                                                                                             : TArray<TTerminalSession>;
         /// <summary>Odbiera dane sesji i przetwarza odpowiedzi oraz stan modelu.</summary>
         /// <returns>True po zmianie wymagającej odświeżenia.</returns>
-        Function    Poll                                                                     : Boolean;
+        Function    Poll                                                                                                 : Boolean;
         /// <summary>Serializuje układ kart do JSON v1 albo JSON v2 z tekstem terminali.</summary>
         /// <returns>Opis bez pamięci procesów; przy IncludeText zawiera tekst historii i ekranu głównego.</returns>
         /// <exception cref="EArgumentException">Opis przekracza 64 MiB po zakodowaniu do UTF-8.</exception>
         /// <param name="IncludeText">True zapisuje także tekst buforów; False zachowuje lekki opis samego układu.</param>
-        Function    SessionState  (IncludeText : Boolean = False)                            : String;
+        Function    SessionState  (IncludeText : Boolean = False)                                                        : String;
         /// <summary>Tworzy procesy z JSON przed transakcyjnym zastąpieniem kart.</summary>
         /// <param name="Value">Opis sesji JSON v1 lub v2 do 64 MiB w UTF-8; błędny opis nie zastępuje istniejących kart.</param>
         /// <exception cref="EArgumentException">JSON ma niewłaściwą wersję, błędne pola lub geometrię albo przekracza limity wielkości i liczby kart lub paneli.</exception>
@@ -326,7 +333,7 @@ Interface
 Implementation
 
   Uses
-    Guake.ProjectConfig, Winapi.Windows, System.JSON, System.Types, System.IOUtils, System.Math, System.NetEncoding;
+    Guake.ProjectConfig, Guake.Elevation, Winapi.Windows, System.JSON, System.Types, System.IOUtils, System.Math, System.NetEncoding;
 
   Function NewId : String;
     Var
@@ -427,7 +434,7 @@ Implementation
       fCustomBackground := Background;
     End;
 
-  Constructor TTerminalSession.Create(Const Profile : TShellProfile; Const Directory : String; Settings : TGuakeSettings);
+  Constructor TTerminalSession.Create(Const Profile : TShellProfile; Const Directory : String; Settings : TGuakeSettings; Elevated : Boolean);
     Var
       Env   : TStringList;
       Limit : Integer;
@@ -438,6 +445,7 @@ Implementation
       fSettings  := Settings;
       fId        := NewId;
       fProfile   := Profile;
+      fElevated  := Elevated;
       fDirectory := Directory;
       If fDirectory = '' Then
         fDirectory := GetEnvironmentVariable('USERPROFILE');
@@ -451,19 +459,24 @@ Implementation
       fBuffer := TTerminalBuffer.Create(80, 24, Limit);
       Env     := TStringList.Create;
       Try
+        Env.Values['PATH'] := ExtractFileDir(ParamStr(0)) + ';' + GetEnvironmentVariable('PATH');
         If Profile.Kind In [gsBash, gsZsh] Then
           Begin
             Sdk := Profile.GitSdkRoot;
             If Sdk = '' Then
               Sdk                         := TPath.GetFullPath(TPath.Combine(ExtractFileDir(Profile.Executable), '..\..'));
             Env.Values['MSYSTEM']         := 'MINGW64';
+            Env.Values['GIT_SDK_ROOT']    := Sdk;
             Env.Values['TERM']            := 'xterm-256color';
             Env.Values['COLORTERM']       := 'truecolor';
             Env.Values['CHERE_INVOKING']  := '1';
-            Env.Values['PATH']            := TPath.Combine(Sdk, 'usr\bin') + ';' + TPath.Combine(Sdk, 'mingw64\bin') + ';' + GetEnvironmentVariable('PATH');
+            Env.Values['PATH']            := TPath.Combine(Sdk, 'usr\bin') + ';' + TPath.Combine(Sdk, 'mingw64\bin') + ';' + Env.Values['PATH'];
             Env.Values['MSYS2_PATH_TYPE'] := 'inherit';
           End;
-        fPty := TConPtySession.Create(Profile.Executable, Profile.Arguments, fDirectory, 80, 24, Env);
+        If Elevated Then
+          fPty := TElevatedConPtySession.Create(Profile.Executable, Profile.Arguments, fDirectory, 80, 24, Env)
+        Else
+          fPty := TConPtySession.Create(Profile.Executable, Profile.Arguments, fDirectory, 80, 24, Env);
       Finally
         Env.Free;
       End;
@@ -513,7 +526,7 @@ Implementation
           If (Length(Path) > 2) And (Path[1] = '/') And (Path[3] = ':') Then
             Delete(Path, 1, 1);
           Path := StringReplace(Path, '/', '\', [rfReplaceAll]);
-          If DirectoryExists(Path) Then
+          If fElevated Or DirectoryExists(Path) Then
             If fProfile.Kind In [gsBash, gsZsh] Then
               fDirectory := LogicalShellDirectory(Path, fDirectory)
             Else
@@ -528,7 +541,7 @@ Implementation
       If (fPty <> Nil) And Not fExited And ((fProfile.Kind <> gsPowerShell) Or (fBuffer.DirectoryURI = '')) Then
         Begin
           Current := fPty.CurrentDirectory(fProfile.Kind = gsZsh);
-          If (Current <> '') And DirectoryExists(Current) Then
+          If (Current <> '') And (fElevated Or DirectoryExists(Current)) Then
             If Not SameText(Current, fNativeDirectory) Then
               Begin
                 If fProfile.Kind In [gsBash, gsZsh] Then
@@ -632,6 +645,8 @@ Implementation
         Result := Name
       Else
         Result := Root.FirstLeaf.Session.Title;
+      If (Active <> Nil) And Active.Session.Elevated Then
+        Result := Result + ' [Administrator]';
     End;
 
   Constructor TTerminalController.Create(Settings : TGuakeSettings);
@@ -726,7 +741,7 @@ Implementation
       End;
     End;
 
-  Function TTerminalController.NewTab(Const Directory, Shell : String) : TTerminalTab;
+  Function TTerminalController.NewTab(Const Directory, Shell : String; Elevated : Boolean) : TTerminalTab;
     Var
       Profile  : TShellProfile;
       Session  : TTerminalSession;
@@ -765,7 +780,7 @@ Implementation
       Target := Directory;
       If (Target = '') And fSettings.General.OpenTabCwd And (ActiveSession <> Nil) Then
         Target := ActiveSession.Directory;
-      Session  := TTerminalSession.Create(Profile, Target, fSettings);
+      Session  := TTerminalSession.Create(Profile, Target, fSettings, Elevated);
       Result   := TTerminalTab.Create;
       Try
         Result.ActivityIgnoreUntil := GetTickCount64 + UInt64(Round(fSettings.General.TabActivityNewTabGrace * 1000));
@@ -1128,6 +1143,8 @@ Implementation
                 Result.AddPair('executable', Profile.Executable);
                 Result.AddPair('arguments', Profile.Arguments);
                 Result.AddPair('git-sdk-root', Profile.GitSdkRoot);
+                If Node.Session.Elevated Then
+                  Result.AddPair('elevated', TJSONBool.Create(True));
                 If IncludeText Then
                   Result.AddPair('text', Node.Session.Buffer.SavedText);
               End
@@ -1229,7 +1246,8 @@ Implementation
                 Profile.Arguments    := Field(Obj, 'arguments');
                 If (Profile.Kind = gsPowerShell) And SameText(Trim(Profile.Arguments), '-NoLogo') Then
                   Profile.Arguments := TShellProfile.Resolve(gsPowerShell).Arguments;
-                Session             := TTerminalSession.Create(Profile, Field(Obj, 'directory'), fSettings);
+                Session             := TTerminalSession.Create(Profile, Field(Obj, 'directory'), fSettings,
+                (Obj.GetValue('elevated') <> Nil) And (Field(Obj, 'elevated') = 'true'));
                 Result.Session      := Session;
                 Session.fId         := Field(Obj, 'id');
                 Session.CustomTitle := Field(Obj, 'title');

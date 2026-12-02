@@ -9,6 +9,7 @@ NS = {"p": "http://schemas.microsoft.com/developer/msbuild/2003"}
 PROJECTS = (
     "Src/guake.dproj",
     "Src/Launchers/git-zsh.dproj",
+    "Src/Launchers/sudo.dproj",
     "Src/Tests/GuakeTests.dproj",
     "Src/Tests/GuakeFormsPreview.dproj",
 )

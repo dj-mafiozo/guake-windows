@@ -33,127 +33,147 @@ Interface
 
     TfrmMain = Class(TForm)
       /// <summary>Pozycja zasobnika przełączająca widoczność okna terminala.</summary>
-        miTrayToggle          : TMenuItem;
+        miTrayToggle           : TMenuItem;
         /// <summary>Zegar opóźnionego wyświetlenia powiadomienia startowego.</summary>
-        notificationTimer     : TTimer;
+        notificationTimer      : TTimer;
         /// <summary>Zegar sprawdzania fokusu i opóźnionego ukrywania okna.</summary>
-        focusTimer            : TTimer;
+        focusTimer             : TTimer;
         /// <summary>Podmenu poleceń użytkownika odczytanych z pliku konfiguracji.</summary>
-        miCustomCommands      : TMenuItem;
+        miCustomCommands       : TMenuItem;
         /// <summary>Zegar odroczonego automatycznego zapisu układu sesji.</summary>
-        sessionTimer          : TTimer;
+        sessionTimer           : TTimer;
         /// <summary>Zegar animacji rozwijania i zwijania okna głównego.</summary>
-        animationTimer        : TTimer;
+        animationTimer         : TTimer;
         /// <summary>Zegar odbierania danych procesów i aktualizacji terminali.</summary>
-        pollTimer             : TTimer;
+        pollTimer              : TTimer;
         /// <summary>Panel zawierający drzewo widoków aktywnej karty.</summary>
-        terminalHost          : TPanel;
+        terminalHost           : TPanel;
         /// <summary>Pasek przełączania kart i obsługi menu kontekstowego.</summary>
-        tabBar                : TTabControl;
+        tabBar                 : TTabControl;
         /// <summary>Panel mieszczący pasek kart oraz przyciski nowej karty i listy kart.</summary>
-        tabHost               : TPanel;
+        tabHost                : TPanel;
         /// <summary>Ikona Guake w systemowym obszarze powiadomień.</summary>
-        trayIcon              : TTrayIcon;
+        trayIcon               : TTrayIcon;
         /// <summary>Menu ikony w systemowym obszarze powiadomień.</summary>
-        trayMenu              : TPopupMenu;
+        trayMenu               : TPopupMenu;
         /// <summary>Pozycja otwierająca preferencje programu.</summary>
-        miPreferences         : TMenuItem;
+        miPreferences          : TMenuItem;
         /// <summary>Pozycja otwierająca informacje o programie.</summary>
-        miAbout               : TMenuItem;
+        miAbout                : TMenuItem;
         /// <summary>Separator grup działań menu terminala.</summary>
-        miSeparator           : TMenuItem;
+        miSeparator            : TMenuItem;
         /// <summary>Pozycja menu dla opcji: akcelerator zakończenia aplikacji.</summary>
-        miQuit                : TMenuItem;
+        miQuit                 : TMenuItem;
         /// <summary>Menu kontekstowe obszaru terminala.</summary>
-        terminalMenu          : TPopupMenu;
+        terminalMenu           : TPopupMenu;
         /// <summary>Pozycja menu dla opcji: akcelerator utworzenia karty z domyślną powłoką.</summary>
-        miNewTab              : TMenuItem;
+        miNewTab               : TMenuItem;
         /// <summary>Pozycja menu dla opcji: akcelerator zamknięcia aktywnej karty.</summary>
-        miCloseTab            : TMenuItem;
+        miCloseTab             : TMenuItem;
         /// <summary>Pozycja tworząca poziomy podział terminala.</summary>
-        miSplitHorizontal     : TMenuItem;
+        miSplitHorizontal      : TMenuItem;
         /// <summary>Pozycja tworząca pionowy podział terminala.</summary>
-        miSplitVertical       : TMenuItem;
+        miSplitVertical        : TMenuItem;
         /// <summary>Pozycja kopiowania zaznaczonego tekstu do schowka.</summary>
-        miCopy                : TMenuItem;
+        miCopy                 : TMenuItem;
         /// <summary>Pozycja wklejania tekstu ze schowka do procesu terminala.</summary>
-        miPaste               : TMenuItem;
+        miPaste                : TMenuItem;
         /// <summary>Pozycja otwierająca wyszukiwanie w terminalu.</summary>
-        miSearch              : TMenuItem;
+        miSearch               : TMenuItem;
         /// <summary>Menu kontekstowe operacji na karcie.</summary>
-        tabMenu               : TPopupMenu;
+        tabMenu                : TPopupMenu;
         /// <summary>Pozycja przełączająca tryb pełnoekranowy.</summary>
-        miFullscreen          : TMenuItem;
+        miFullscreen           : TMenuItem;
         /// <summary>Pozycja menu dla opcji: akcelerator zamknięcia aktywnego panelu.</summary>
-        miCloseTerminal       : TMenuItem;
+        miCloseTerminal        : TMenuItem;
         /// <summary>Pozycja zapisująca tekst terminala do pliku.</summary>
-        miSaveTerminal        : TMenuItem;
+        miSaveTerminal         : TMenuItem;
         /// <summary>Pozycja menu dla opcji: akcelerator przywrócenia stanu terminala.</summary>
-        miResetTerminal       : TMenuItem;
+        miResetTerminal        : TMenuItem;
         /// <summary>Separator grup działań menu terminala.</summary>
-        miTerminalSeparator1  : TMenuItem;
+        miTerminalSeparator1   : TMenuItem;
         /// <summary>Separator grup działań menu terminala.</summary>
-        miTerminalSeparator2  : TMenuItem;
+        miTerminalSeparator2   : TMenuItem;
         /// <summary>Separator grup działań menu terminala.</summary>
-        miTerminalSeparator3  : TMenuItem;
+        miTerminalSeparator3   : TMenuItem;
         /// <summary>Separator grup działań menu terminala.</summary>
-        miTerminalSeparator4  : TMenuItem;
+        miTerminalSeparator4   : TMenuItem;
         /// <summary>Separator grup działań menu terminala.</summary>
-        miTerminalSeparator5  : TMenuItem;
+        miTerminalSeparator5   : TMenuItem;
         /// <summary>Separator grup działań menu terminala.</summary>
-        miTerminalSeparator6  : TMenuItem;
+        miTerminalSeparator6   : TMenuItem;
         /// <summary>Pozycja otwierająca odnośnik pod kursorem terminala.</summary>
-        miOpenLink            : TMenuItem;
+        miOpenLink             : TMenuItem;
         /// <summary>Pozycja wyszukująca zaznaczony tekst w Internecie.</summary>
-        miSearchWeb           : TMenuItem;
+        miSearchWeb            : TMenuItem;
         /// <summary>Pozycja otwierająca rozpoznany plik w skonfigurowanym edytorze.</summary>
-        miQuickOpen           : TMenuItem;
+        miQuickOpen            : TMenuItem;
         /// <summary>Pozycja preferencji w menu terminala.</summary>
-        miTerminalPreferences : TMenuItem;
+        miTerminalPreferences  : TMenuItem;
         /// <summary>Pozycja informacji o programie w menu terminala.</summary>
-        miTerminalAbout       : TMenuItem;
+        miTerminalAbout        : TMenuItem;
         /// <summary>Pozycja zakończenia aplikacji w menu terminala.</summary>
-        miTerminalQuit        : TMenuItem;
+        miTerminalQuit         : TMenuItem;
         /// <summary>Pozycja zmiany własnego tytułu karty.</summary>
-        miRenameTab           : TMenuItem;
+        miRenameTab            : TMenuItem;
         /// <summary>Pozycja przywracająca domyślne kolory karty.</summary>
-        miRestoreTabColors    : TMenuItem;
+        miRestoreTabColors     : TMenuItem;
         /// <summary>Przycisk tworzący kartę domyślnej powłoki; prawy przycisk myszy otwiera wybór powłoki.</summary>
-        btnAddTab             : TSpeedButton;
+        btnAddTab              : TSpeedButton;
         /// <summary>Przycisk rozwijający listę otwartych kart.</summary>
-        btnTabList            : TSpeedButton;
+        btnTabList             : TSpeedButton;
         /// <summary>Menu wyboru aktywnej karty według jej tytułu.</summary>
-        tabListMenu           : TPopupMenu;
+        tabListMenu            : TPopupMenu;
         /// <summary>Pozycja tworzenia nowej karty w menu zasobnika.</summary>
-        miTrayNewTab          : TMenuItem;
+        miTrayNewTab           : TMenuItem;
         /// <summary>Pozycja zapisująca bieżący układ kart i podziałów.</summary>
-        miSaveTabs            : TMenuItem;
+        miSaveTabs             : TMenuItem;
         /// <summary>Pozycja przywracająca zapisany układ kart i podziałów.</summary>
-        miRestoreTabs         : TMenuItem;
+        miRestoreTabs          : TMenuItem;
         /// <summary>Separator grup działań menu terminala.</summary>
-        miTraySeparator1      : TMenuItem;
+        miTraySeparator1       : TMenuItem;
         /// <summary>Separator grup działań menu terminala.</summary>
-        miTraySeparator2      : TMenuItem;
+        miTraySeparator2       : TMenuItem;
         /// <summary>Podmenu tworzenia karty wskazanej powłoki.</summary>
-        miNewShellTab         : TMenuItem;
+        miNewShellTab          : TMenuItem;
+        /// <summary>Submenu nowych kart wybranej powłoki z potwierdzeniem UAC.</summary>
+        miNewAdminShellTab     : TMenuItem;
+        /// <summary>Nowa karta Zsh jako administrator.</summary>
+        miAdminZsh             : TMenuItem;
+        /// <summary>Nowa karta Bash jako administrator.</summary>
+        miAdminBash            : TMenuItem;
+        /// <summary>Nowa karta CMD jako administrator.</summary>
+        miAdminCmd             : TMenuItem;
+        /// <summary>Nowa karta PowerShell jako administrator.</summary>
+        miAdminPowerShell      : TMenuItem;
+        /// <summary>Submenu administratora w menu przycisku nowej karty.</summary>
+        miPopupAdminShell      : TMenuItem;
+        /// <summary>Zsh z UAC w menu przycisku nowej karty.</summary>
+        miPopupAdminZsh        : TMenuItem;
+        /// <summary>Bash z UAC w menu przycisku nowej karty.</summary>
+        miPopupAdminBash       : TMenuItem;
+        /// <summary>CMD z UAC w menu przycisku nowej karty.</summary>
+        miPopupAdminCmd        : TMenuItem;
+        /// <summary>PowerShell z UAC w menu przycisku nowej karty.</summary>
+        miPopupAdminPowerShell : TMenuItem;
         /// <summary>Pozycja tworząca kartę Zsh przez wrapper Git SDK.</summary>
-        miNewZsh              : TMenuItem;
+        miNewZsh               : TMenuItem;
         /// <summary>Pozycja tworząca kartę Bash z Git SDK.</summary>
-        miNewBash             : TMenuItem;
+        miNewBash              : TMenuItem;
         /// <summary>Pozycja tworząca kartę interpretera CMD.</summary>
-        miNewCmd              : TMenuItem;
+        miNewCmd               : TMenuItem;
         /// <summary>Pozycja tworząca kartę PowerShell.</summary>
-        miNewPowerShell       : TMenuItem;
+        miNewPowerShell        : TMenuItem;
         /// <summary>Menu wyboru powłoki wyświetlane przez przycisk nowej karty.</summary>
-        shellMenu             : TPopupMenu;
+        shellMenu              : TPopupMenu;
         /// <summary>Pozycja Zsh w menu przycisku nowej karty.</summary>
-        miPopupZsh            : TMenuItem;
+        miPopupZsh             : TMenuItem;
         /// <summary>Pozycja Bash w menu przycisku nowej karty.</summary>
-        miPopupBash           : TMenuItem;
+        miPopupBash            : TMenuItem;
         /// <summary>Pozycja CMD w menu przycisku nowej karty.</summary>
-        miPopupCmd            : TMenuItem;
+        miPopupCmd             : TMenuItem;
         /// <summary>Pozycja PowerShell w menu przycisku nowej karty.</summary>
-        miPopupPowerShell     : TMenuItem;
+        miPopupPowerShell      : TMenuItem;
         /// <summary>Rysuje kartę terminala z jej nazwą, kolorami i stanem aktywności.</summary>
         /// <param name="Control">Kontrolka będąca źródłem wartości, obszarem przewijania albo powierzchnią rysowania.</param>
         /// <param name="TabIndex">Indeks karty liczony od zera.</param>
@@ -213,6 +233,9 @@ Interface
         /// <summary>Otwiera kartę z powłoką wybranej pozycji menu.</summary>
         /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure ShellTabClick      (Sender : TObject);
+        /// <summary>Tworzy kartę wskazanej powłoki przez UAC, bez zmiany uprawnień okna.</summary>
+        /// <param name="Sender">Pozycja menu z tagiem 0 Zsh, 1 Bash, 2 CMD albo 3 PowerShell.</param>
+        Procedure AdminShellTabClick (Sender : TObject);
         /// <summary>Otwiera kartę z domyślną powłoką z preferencji.</summary>
         /// <param name="Sender">Obiekt wywołujący zdarzenie; obsługa korzystająca z kontrolki wymaga jej rzeczywistej instancji.</param>
         Procedure AddTabClick        (Sender : TObject);
@@ -420,31 +443,33 @@ Interface
         Function  ConfirmClose         (Quitting : Boolean)                                                  : Boolean;
       Private
         /// <summary>Pożyczony obiekt preferencji współdzielony z aplikacją.</summary>
-        fSettings           : TGuakeSettings;
+        fSettings            : TGuakeSettings;
         /// <summary>Pożyczona usługa tłumaczeń interfejsu.</summary>
-        fLocalizer          : TGuakeLocalization;
+        fLocalizer           : TGuakeLocalization;
         /// <summary>Pożyczony logger oryginalnych wyjątków.</summary>
-        fLog                : TGuakeLog;
+        fLog                 : TGuakeLog;
         /// <summary>Pożyczony odbiorca poleceń głównego okna.</summary>
-        fOnCommand          : TGuakeCommandEvent;
+        fOnCommand           : TGuakeCommandEvent;
         /// <summary>Stan pełnoekranowego trybu okna.</summary>
-        fFullScreen         : Boolean;
+        fFullScreen          : Boolean;
         /// <summary>Informacja o trwającej animacji rozwijania lub panelu szczegółów.</summary>
-        fAnimating          : Boolean;
+        fAnimating           : Boolean;
         /// <summary>Docelowa widoczność okna po zakończeniu animacji.</summary>
-        fAnimationTarget    : Boolean;
+        fAnimationTarget     : Boolean;
         /// <summary>Postęp animacji okna od 0 do 1.</summary>
-        fAnimationProgress  : Double;
+        fAnimationProgress   : Double;
         /// <summary>Znacznik ostatniego kroku animacji w milisekundach.</summary>
-        fAnimationTick      : UInt64;
+        fAnimationTick       : UInt64;
         /// <summary>Docelowa geometria rozwiniętego okna w pikselach ekranu.</summary>
-        fAnimationBounds    : TRect;
+        fAnimationBounds     : TRect;
         /// <summary>Ochrona istniejącego pliku sesji po nieudanym odtworzeniu.</summary>
-        fSessionSaveBlocked : Boolean;
+        fSessionSaveBlocked  : Boolean;
         /// <summary>Ostatni poprawnie zapisany opis sesji JSON.</summary>
-        fLastSavedState     : String;
+        fLastSavedState      : String;
+        /// <summary>Chroni widoczny terminal przed ukryciem podczas systemowego UAC i łączenia pośrednika.</summary>
+        fRequestingElevation : Boolean;
         /// <summary>Geometria okna sprzed wejścia w pełny ekran.</summary>
-        fSavedBounds        : TRect;
+        fSavedBounds         : TRect;
         /// <summary>Przywraca fokus aktywnemu panelowi widocznego terminala.</summary>
         Procedure FocusTerminal;
         /// <summary>Odtwarza fokus po zakończeniu dialogu lub menu.</summary>
@@ -610,6 +635,8 @@ Implementation
           miTerminalQuit.Caption        := Localizer.Text('Quit');
           miNewTab.Caption              := Localizer.Text('New tab');
           miNewShellTab.Caption         := Localizer.Text('New tab with shell');
+          miNewAdminShellTab.Caption    := Localizer.Text('New tab as administrator');
+          miPopupAdminShell.Caption     := Localizer.Text('New tab as administrator');
           miTrayNewTab.Caption          := Localizer.Text('New tab');
           miRenameTab.Caption           := Localizer.Text('Rename');
           miRestoreTabColors.Caption    := Localizer.Text('Reset custom colors');
@@ -989,6 +1016,33 @@ Implementation
   Procedure TfrmMain.ShellTabClick(Sender : TObject);
     Begin
       ExecuteTerminalAction(TGuakeSetting(Ord(gskKeybindingsLocalNewTabZsh) + TMenuItem(Sender).Tag));
+    End;
+
+  Procedure TfrmMain.AdminShellTabClick(Sender : TObject);
+    Const
+      Shells : Array[0..3] Of String = ('zsh', 'bash', 'cmd', 'powershell');
+    Var
+      Index : Integer;
+    Begin
+      If fController = Nil Then
+        Exit;
+      Index := TMenuItem(Sender).Tag;
+      If (Index < Low(Shells)) Or (Index > High(Shells)) Then
+        Exit;
+      fRequestingElevation := True;
+      focusTimer.Enabled   := False;
+      Try
+        Try
+          fController.NewTab('', Shells[Index], True);
+          FocusTerminal;
+        Except
+          On E : EAbort Do
+            RestoreTerminalFocus;
+        End;
+      Finally
+        fRequestingElevation := False;
+        focusTimer.Enabled   := False;
+      End;
     End;
 
   Procedure TfrmMain.AddTabClick(Sender : TObject);
@@ -1727,7 +1781,7 @@ Implementation
 
   Procedure TfrmMain.FormDeactivate(Sender : TObject);
     Begin
-      If (csDestroying In ComponentState) Or (fSettings = Nil) Or Not fSettings.General.WindowLosefocus Or Not Visible Then
+      If fRequestingElevation Or (csDestroying In ComponentState) Or (fSettings = Nil) Or Not fSettings.General.WindowLosefocus Or Not Visible Then
         Exit;
       If focusTimer.Enabled Then
         Exit;
@@ -1741,7 +1795,7 @@ Implementation
   Procedure TfrmMain.FocusLostTick(Sender : TObject);
     Begin
       focusTimer.Enabled := False;
-      If (csDestroying In ComponentState) Or (fSettings = Nil) Or Not Visible Or
+      If fRequestingElevation Or (csDestroying In ComponentState) Or (fSettings = Nil) Or Not Visible Or
       Not fSettings.General.WindowLosefocus Or (Application.ModalLevel > 0) Or OwnsForegroundWindow Then
         Exit;
       SetTerminalVisible(False);

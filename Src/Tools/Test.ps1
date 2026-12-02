@@ -15,9 +15,9 @@ if (!(Get-Command map2pdb.exe -ErrorAction SilentlyContinue)) { throw 'map2pdb.e
 if ($LASTEXITCODE -ne 0) { throw 'Invalid Delphi project configuration.' }
 $projectHashes = @{}
 Get-ChildItem -Path (Join-Path $repo 'Src') -Filter '*.dproj' -Recurse | ForEach-Object { $projectHashes[$_.FullName] = (Get-FileHash -LiteralPath $_.FullName).Hash }
-foreach ($project in @('Src\Launchers\git-zsh.dproj','Src\Tests\GuakeTests.dproj','Src\Tests\GuakeFormsPreview.dproj','Src\guake.dproj')) {
+foreach ($project in @('Src\Launchers\git-zsh.dproj','Src\Launchers\sudo.dproj','Src\Tests\GuakeTests.dproj','Src\Tests\GuakeFormsPreview.dproj','Src\guake.dproj')) {
     $outputArguments = @()
-    if ($MainOutput -and $project -in @('Src\guake.dproj','Src\Launchers\git-zsh.dproj')) {
+    if ($MainOutput -and $project -in @('Src\guake.dproj','Src\Launchers\git-zsh.dproj','Src\Launchers\sudo.dproj')) {
         $MainOutput = [IO.Path]::GetFullPath($MainOutput)
         $outputArguments = @('/p:DCC_ExeOutput=' + $MainOutput)
     }
@@ -34,7 +34,7 @@ $previousTmp = $env:TMP
 try {
     $env:TEMP = $testTemp
     $env:TMP = $testTemp
-    & (Join-Path $repo 'bin\tests\GuakeTests.exe')
+    & (Join-Path $repo 'bin\tests\GuakeTests.exe') '--exclude:InteractiveUAC'
     if ($LASTEXITCODE -ne 0) { throw "DUnitX failed: $LASTEXITCODE" }
 } finally {
     $env:GUAKE_TEST_EXE = $previousTestExe

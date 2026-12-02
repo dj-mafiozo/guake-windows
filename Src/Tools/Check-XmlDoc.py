@@ -17,11 +17,10 @@ def parameters(signature):
     body = signature.split(opening, 1)[1].split(closing, 1)[0]
     names = []
     for group in body.split(';'):
-        if ':' not in group:
-            continue
         declaration = group.split(':', 1)[0]
         declaration = re.sub(r'(?i)^\s*(const|var|out)\s+', '', declaration)
-        names.extend(name.strip() for name in declaration.split(','))
+        if re.fullmatch(r'\s*\w+(?:\s*,\s*\w+)*\s*', declaration):
+            names.extend(name.strip() for name in declaration.split(','))
     return names
 
 

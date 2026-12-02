@@ -6602,7 +6602,8 @@ Implementation
           Assert.IsTrue(Main.tabHost.PopupMenu = Main.tabMenu);
           Assert.IsTrue(Main.tabBar.PopupMenu = Main.tabMenu);
           Assert.IsTrue(Main.btnAddTab.PopupMenu = Main.shellMenu);
-          Assert.AreEqual(4, Main.shellMenu.Items.Count);
+          Assert.AreEqual(5, Main.shellMenu.Items.Count);
+          Assert.AreSame(Main.miPopupAdminShell, Main.shellMenu.Items[4]);
           Assert.AreEqual(Integer(tsFlatButtons), Integer(Main.tabBar.Style));
 
           Assert.IsTrue(Main.btnAddTab.Enabled);
@@ -6624,7 +6625,8 @@ Implementation
           Assert.AreEqual(0, Main.Controller.ActiveIndex);
           Main.TerminalMenuPopup(Nil);
           Assert.IsTrue(Main.miSaveTerminal.Parent = Main.terminalMenu.Items);
-          Assert.AreEqual(5, Main.tabMenu.Items.Count);
+          Assert.AreEqual(6, Main.tabMenu.Items.Count);
+          Assert.AreEqual(4, Main.miNewAdminShellTab.Count);
           Assert.IsTrue(Main.miResetTerminal.Enabled);
           Assert.AreEqual(4, Main.miNewShellTab.Count);
           Main.miNewCmd.Click;

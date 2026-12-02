@@ -1,4 +1,4 @@
-﻿# Wzorzec interfejsu Guake
+# Wzorzec interfejsu Guake
 
 Wzorzec: oryginalny Guake 3.9.1.dev0 uruchomiony na Manjaro w VirtualBox. Zrzuty przekazane przez użytkownika 14 listopada 2026 uzupełniają lokalne źródła `../guake/guake/data/prefs.glade`, `prefs.py`, `menus.py` i `dialogs.py`.
 
@@ -47,6 +47,8 @@ Pozycja Quick Open w menu terminala jest aktywna dla rozpoznanego, istniejącego
 Pasek kart rysuje płaskie przyciski przez natywny motyw Windows. Ustawienie tab-close-buttons dodaje krzyżyki; aktywność w tle pogrubia tytuł zgodnie z okresami ignorowania z oryginału. Menu przywracania kolorów jest aktywne, gdy któryś panel karty ma własny kolor. Przezroczystość nadal obejmuje wyłącznie tło, a renderer ponownie wykorzystuje niezmienione panele.
 
 ### Zaznaczanie terminala
+
+Rozszerzenie Windows 1.0.67.100 dodaje w DFM submenu „Nowa karta jako administrator” bezpośrednio obok „Nowa karta z powłoką”. Oba zawierają Zsh, Bash, CMD i PowerShell w tej samej kolejności. Submenu administratora występuje także w popup przycisku nowej karty. Nowa karta pozostaje w tym samym oknie i ma dopisek `[Administrator]`; systemowy prompt UAC nie jest formularzem aplikacji. Utrata aktywności podczas UAC nie uruchamia automatycznego chowania terminala.
 
 Pojedynczy klik ustawia fokus bez zaznaczania znaku. Dwuklik zaznacza słowo, przeciągnięcie zaznacza zakres. Środkowy przycisk wkleja ostatnie zaznaczenie terminala w bieżącym miejscu wejścia powłoki; nie przestawia kursora według współrzędnych myszy. Shift omija raportowanie myszy do programu terminalowego.
 

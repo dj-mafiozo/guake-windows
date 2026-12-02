@@ -3556,6 +3556,14 @@
     },
     {
       "context": "",
+      "singular": "New tab as administrator",
+      "plural": "",
+      "translations": [
+        "Nowa karta jako administrator"
+      ]
+    },
+    {
+      "context": "",
       "singular": "New tab with shell",
       "plural": "",
       "translations": [

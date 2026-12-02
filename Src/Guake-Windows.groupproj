@@ -4,11 +4,12 @@
     </PropertyGroup>
     <ItemGroup>
         <Projects Include="guake.dproj">
-            <Dependencies>Launchers\git-zsh.dproj</Dependencies>
+            <Dependencies>Launchers\git-zsh.dproj;Launchers\sudo.dproj</Dependencies>
         </Projects>
         <Projects Include="Launchers\git-zsh.dproj">
             <Dependencies />
         </Projects>
+        <Projects Include="Launchers\sudo.dproj"><Dependencies /></Projects>
     </ItemGroup>
     <ProjectExtensions>
         <Borland.Personality>Default.Personality.12</Borland.Personality>
@@ -35,14 +36,17 @@
     <Target Name="git-zsh:Make">
         <MSBuild Projects="Launchers\git-zsh.dproj" Targets="Make" />
     </Target>
+    <Target Name="sudo"><MSBuild Projects="Launchers\sudo.dproj" /></Target>
+    <Target Name="sudo:Clean"><MSBuild Projects="Launchers\sudo.dproj" Targets="Clean" /></Target>
+    <Target Name="sudo:Make"><MSBuild Projects="Launchers\sudo.dproj" Targets="Make" /></Target>
     <Target Name="Build">
-        <CallTarget Targets="git-zsh;guake" />
+        <CallTarget Targets="git-zsh;sudo;guake" />
     </Target>
     <Target Name="Clean">
-        <CallTarget Targets="git-zsh:Clean;guake:Clean" />
+        <CallTarget Targets="git-zsh:Clean;sudo:Clean;guake:Clean" />
     </Target>
     <Target Name="Make">
-        <CallTarget Targets="git-zsh:Make;guake:Make" />
+        <CallTarget Targets="git-zsh:Make;sudo:Make;guake:Make" />
     </Target>
     <Import Project="$(BDS)\Bin\CodeGear.Group.Targets" Condition="Exists('$(BDS)\Bin\CodeGear.Group.Targets')" />
 </Project>
